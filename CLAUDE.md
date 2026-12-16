@@ -37,7 +37,7 @@ register/
 ├── BATCH_STATUS_PLAN.md       # Planning doc: a real Batch.status field (Draft/Ready/In Progress/Complete/On Hold/Cancelled) — parked
 ├── DEVICE_GENERATION_PLAN.md  # Planning doc: in-app Device/serial-number generation, replacing spreadsheet import — parked
 ├── VANITY_DOMAINS_PLAN.md     # Planning doc: register#149 vanity-hostname server check, register#150 per-host branding, register#151 favicons/Testomatic default (all done)
-├── REFLOW_PLAN.md            # Planning doc: reflow ovens as Register satellites (OpenTorch): OvenType/Oven, paste profiles, oven settings, runs, API — planned, not started
+├── REFLOW_PLAN.md            # Planning doc: reflow ovens as Register satellites (OpenTorch): OvenType/Oven, paste profiles, oven settings, runs, API — planned, not started (register#168–#172)
 ├── README.md
 └── SETUP.md            # Dev setup instructions
 ```

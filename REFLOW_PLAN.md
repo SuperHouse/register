@@ -1,6 +1,6 @@
 # Reflow Plan
 
-**Status: planned, not started (2026-12-16).** The models, API and pages Register needs so that
+**Status: planned, not started (2026-12-16). Issues register#168 to register#172.** The models, API and pages Register needs so that
 a reflow oven running OpenTorch can work as a satellite device of Register, in the same way as a
 Testomatic tester. The oven side is planned in the OpenTorch project
 (`~/Dropbox/SuperHouse/Projects/OPENTORCH/replacement-plan.md`, sections "Register integration",
@@ -257,12 +257,12 @@ endpoints, for testing.
 
 ### Order of work
 
-1. Models, admin, migrations; an `OvenType` row for the R350 with its layout.
-2. Staff pages for ovens, oven types, profiles (versions, points, window) and settings (SV grid).
-3. `AuthByUserOrOvenApiKey`; `auth/verify` change; `reflow/oven/`, `reflow/settings/` (GET).
+1. register#168: models, admin, migrations; an `OvenType` row for the R350 with its layout.
+2. register#169: staff pages for ovens, oven types, profiles (versions, points, window) and settings (SV grid).
+3. register#170: `AuthByUserOrOvenApiKey`; `auth/verify` change; `reflow/oven/`, `reflow/settings/` (GET).
    This is enough for the oven to log in and sync profiles.
-4. Settings upload, run upload, passes upload.
-5. Run pages.
+4. register#171: settings upload, run upload, passes upload.
+5. register#172: run pages.
 
 ### Open items
 
