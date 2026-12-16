@@ -70,6 +70,9 @@ Click **Ovens** in the sidebar to manage the ovens. Each oven has a type and its
 To make a key, edit the oven and click **Generate Key**. **Regenerate Key** replaces the key, and the
 old key stops working immediately.
 
+An oven uses its key to check operator logins and to get the saved settings for its type. See the
+[API Reference](../api/reference.md#reflow-ovens).
+
 ## Oven types
 
 An oven type is a model of oven: the number of heater zones, where each one is, the highest setpoint

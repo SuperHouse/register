@@ -1,6 +1,6 @@
 # Reflow Plan
 
-**Status: steps 1 and 2 of 5 done (2026-12-16): register#168, the models, and register#169, the staff pages. Next: register#170. Issues register#168 to register#172.** The models, API and pages Register needs so that
+**Status: steps 1 to 3 of 5 done (2026-12-16): register#168, the models, register#169, the staff pages, and register#170, the oven key and settings sync (read). Next: register#171. Issues register#168 to register#172.** The models, API and pages Register needs so that
 a reflow oven running OpenTorch can work as a satellite device of Register, in the same way as a
 Testomatic tester. The oven side is planned in the OpenTorch project
 (`~/Dropbox/SuperHouse/Projects/OPENTORCH/replacement-plan.md`, sections "Register integration",
@@ -263,6 +263,15 @@ endpoints, for testing.
    This is enough for the oven to log in and sync profiles.
 4. register#171: settings upload, run upload, passes upload.
 5. register#172: run pages.
+
+### Decided while building step 3 (register#170, 2026-12-16)
+
+- **A staff user's key is not an oven's**, so `reflow/oven/` needs `?oven_id=` with one (`400`
+  without). `reflow/settings/` gives it every type, or one with `?oven_type_id=`. An oven key
+  always gets its own oven and type, whatever the query says.
+- **Another type's settings version is `404` to an oven**, also if it is a draft, so that the oven
+  does not learn that it exists. A draft of its own type is `403`.
+- **Rates and belt speed are JSON numbers**, not the strings that Ninja makes of a `Decimal`.
 
 ### Decided while building step 1 (register#168, 2026-12-16)
 

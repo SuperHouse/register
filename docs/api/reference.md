@@ -31,6 +31,9 @@ X-API-Key: your-api-key-here
 
 API keys are associated with Organisation records. Contact your administrator to obtain a key.
 
+Testers and reflow ovens have their own keys, made by staff on the Tester or Oven edit page. Such a
+key works only on the endpoints that say so.
+
 ### IP restrictions
 
 API requests are accepted only from:
@@ -111,6 +114,102 @@ X-API-Key: your-key
 Downloads that Test Suite Package's ZIP archive — the same file as the Design page's "Download" link. See [Test Suite Package Format](test-suite-package.md) for the archive's contents. Returns `403` if the Test Suite Package is still a `DRAFT`.
 
 ---
+
+### Operator login
+
+```http
+POST /api/v1/auth/verify/
+```
+
+Checks an operator's Register email and password, for a device that has its own login screen. Accepts
+a user's key or a reflow oven's key.
+
+```json
+{"email": "operator@example.com", "password": "the-operators-password"}
+```
+
+**Response:** `id`, `email`, `full_name`, `avatar_type` and `is_staff` of the operator. `401` means
+that the email or password is wrong. `403` means that the operator is not a staff user.
+
+### Reflow Ovens
+
+For a reflow oven that runs OpenTorch, with the oven's own key. An oven sees only itself and the
+settings for its type of oven. A staff user's key also works. Draft versions are never returned.
+See [Reflow Profiles](../user-guide/reflow-profiles.md) for what the data means.
+
+#### Get the oven
+
+```http
+GET /api/v1/reflow/oven/
+```
+
+Returns the calling oven, with the zones and limits of its type. With a staff user's key, add
+`?oven_id=1`.
+
+#### List oven settings
+
+```http
+GET /api/v1/reflow/settings/
+```
+
+Returns the latest saved version of each named set, with its target curve and process window. With a
+staff user's key, `?oven_type_id=1` gives the settings for one type of oven.
+
+#### Get one settings version
+
+```http
+GET /api/v1/reflow/settings/{version_id}/
+```
+
+**Response:**
+```json
+{
+  "id": 12,
+  "settings_id": 3,
+  "name": "Trial 1",
+  "oven_type_id": 1,
+  "version": 2,
+  "created_dt": "2026-12-16T09:15:00Z",
+  "notes": "Zone 12 up 5 °C",
+  "source": "REGISTER",
+  "created_by": "Jane Operator",
+  "based_on_id": 11,
+  "zone_svs": [180, 180, 175, 175, 170, 170, 170, 170, 160, 160, 255, 265],
+  "belt_hz": 5.8,
+  "profile_version": {
+    "id": 4,
+    "version": 1,
+    "created_dt": "2026-12-16T08:30:00Z",
+    "notes": "From the datasheet",
+    "profile": {
+      "id": 2, "name": "AIM M8 SAC305", "paste": "AIM M8 no-clean", "alloy": "SAC305",
+      "liquidus_c": 217, "notes": ""
+    },
+    "window": {
+      "ramp_avg_min": 1.0, "ramp_avg_max": 3.0, "ramp_max": 3.0,
+      "soak_min_c": 150, "soak_max_c": 200, "soak_min_s": 30, "soak_max_s": 90,
+      "tal_min_s": 30, "tal_max_s": 90, "peak_min_c": 230, "peak_max_c": 250,
+      "t40_to_peak_min_s": 180, "t40_to_peak_max_s": 270, "cool_max": 4.0
+    },
+    "points": [
+      {"phase": "HEAT", "time_s": 0, "temp_c": 25},
+      {"phase": "HEAT", "time_s": 90, "temp_c": 150},
+      {"phase": "SOAK", "time_s": 160, "temp_c": 200},
+      {"phase": "SPIKE", "time_s": 225, "temp_c": 240},
+      {"phase": "COOL", "time_s": 300, "temp_c": 100}
+    ]
+  }
+}
+```
+
+- `id` names this exact version. `settings_id` names the set, and is the same for all its versions.
+- `zone_svs` has one setpoint (°C) per zone, zone 1 first. 0 = zone off.
+- `source` is `REGISTER` or `OVEN`: where the version was made. `based_on_id` is the version that it was made from, or `null`.
+- `profile_version` is the target curve that the settings were made for. It is not always the latest version of the profile.
+- `window`: temperatures in °C, times in s, rates in °C/s. The four soak values are `null` for a profile without a soak.
+- `points`: each point ends its `phase`, and the first point is at 0 s.
+
+Returns `403` for a draft, and `404` for a version of another type of oven.
 
 ### Devices (Boards)
 

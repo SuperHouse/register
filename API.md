@@ -35,6 +35,10 @@ For security, API requests are only accepted from:
 
 Requests from other IP addresses will be rejected, even with a valid API key.
 
+### Device Keys
+
+A `Tester` and an `Oven` have their own API keys, made by staff on the Tester or Oven edit page. A device key works only on the endpoints that say so. All other endpoints reject it (`401`).
+
 ### Getting an API Key
 
 API keys are associated with individual user accounts, not `Client`/organisation objects. A key authenticates as that user and is scoped to whichever organisation(s) they belong to (or all organisations, if they're a staff user). You can generate or regenerate your own key from your account settings page, or ask a staff member to do it for you from the Users management page. Contact your administrator if you don't have access to either.
@@ -93,7 +97,7 @@ POST /api/v1/auth/verify/
 **Description:** Checks an email/password pair against Register's own user accounts, for a client (e.g. a Testomatic device) that wants to let someone log in with their Register credentials without implementing a browser-based login flow itself. Refuses (`403`) a valid email/password pair belonging to a non-staff user — this endpoint is for verifying an operator, not a general-purpose login check. Does not distinguish an unknown email from a wrong password in its response, to avoid confirming which email addresses have accounts.
 
 **Headers:**
-- `X-API-Key`: Your API key (required) — this is the calling device's own key, not the operator's. It does not need to belong to a staff user itself.
+- `X-API-Key`: Your API key (required) — this is the calling device's own key, not the operator's. It does not need to belong to a staff user itself. An `Oven` key is also accepted.
 
 **Body:**
 ```json
@@ -328,6 +332,143 @@ GET /api/v1/test-suites/{suite_id}/download/
 ```bash
 curl -H "X-API-Key: your-key" -o test-suite.zip https://example.com/api/v1/test-suites/7/download/
 ```
+
+### Reflow Oven Endpoints
+
+For a reflow oven that runs OpenTorch. An oven calls them with its own `Oven` key and gets only its own data: itself, and the settings for its type of oven. A staff user's key can also call them. A non-staff user's key gets `403`.
+
+A `DRAFT` is never returned, because it can still change.
+
+#### Get Oven
+```http
+GET /api/v1/reflow/oven/
+```
+
+**Description:** The calling oven, with the zones and limits of its type.
+
+**Headers:**
+- `X-API-Key`: The oven's API key, or a staff user's key (required)
+
+**Query Parameters:**
+- `oven_id` (required for a staff user's key, ignored for an oven's key): The oven to return
+
+**Response** (`zone_layout` has one entry per zone; shortened here):
+```json
+{
+  "id": 1,
+  "name": "Reflow 1",
+  "oven_type": {
+    "id": 1,
+    "name": "Torch R350",
+    "zone_count": 12,
+    "zone_layout": [
+      {"zone": 1, "label": "T1", "row": "top", "column": 1, "span": 1}
+    ],
+    "sv_max": 280,
+    "belt_hz_min": 1.0,
+    "belt_hz_max": 15.0
+  }
+}
+```
+
+**Response Codes:**
+- `200`: Success
+- `400`: A user's key without `oven_id`
+- `401`: API key is missing or not valid
+- `403`: API key does not have access
+- `404`: Oven not found
+
+#### List Oven Settings
+```http
+GET /api/v1/reflow/settings/
+```
+
+**Description:** The latest `SAVED` version of each named set of oven settings, each with its full target curve and process window. An oven gets the sets for its own type. If a set is deleted in the Register, it is no longer in the list.
+
+**Headers:**
+- `X-API-Key`: The oven's API key, or a staff user's key (required)
+
+**Query Parameters:**
+- `oven_type_id` (optional, for a staff user's key): Only return settings for this type of oven
+
+**Response:** A list of settings versions. Each one is as in "Get Oven Settings" below.
+
+**Response Codes:**
+- `200`: Success
+- `401`: API key is missing or not valid
+- `403`: API key does not have access
+
+**Example:**
+```bash
+curl -H "X-API-Key: your-oven-key" https://example.com/api/v1/reflow/settings/
+```
+
+#### Get Oven Settings
+```http
+GET /api/v1/reflow/settings/{version_id}/
+```
+
+**Description:** One `SAVED` settings version. It does not have to be the latest.
+
+**Headers:**
+- `X-API-Key`: The oven's API key, or a staff user's key (required)
+
+**Path Parameters:**
+- `version_id`: The `id` of the settings version
+
+**Response:**
+```json
+{
+  "id": 12,
+  "settings_id": 3,
+  "name": "Trial 1",
+  "oven_type_id": 1,
+  "version": 2,
+  "created_dt": "2026-12-16T09:15:00Z",
+  "notes": "Zone 12 up 5 °C",
+  "source": "REGISTER",
+  "created_by": "Jane Operator",
+  "based_on_id": 11,
+  "zone_svs": [180, 180, 175, 175, 170, 170, 170, 170, 160, 160, 255, 265],
+  "belt_hz": 5.8,
+  "profile_version": {
+    "id": 4,
+    "version": 1,
+    "created_dt": "2026-12-16T08:30:00Z",
+    "notes": "From the datasheet",
+    "profile": {
+      "id": 2, "name": "AIM M8 SAC305", "paste": "AIM M8 no-clean", "alloy": "SAC305",
+      "liquidus_c": 217, "notes": ""
+    },
+    "window": {
+      "ramp_avg_min": 1.0, "ramp_avg_max": 3.0, "ramp_max": 3.0,
+      "soak_min_c": 150, "soak_max_c": 200, "soak_min_s": 30, "soak_max_s": 90,
+      "tal_min_s": 30, "tal_max_s": 90, "peak_min_c": 230, "peak_max_c": 250,
+      "t40_to_peak_min_s": 180, "t40_to_peak_max_s": 270, "cool_max": 4.0
+    },
+    "points": [
+      {"phase": "HEAT", "time_s": 0, "temp_c": 25},
+      {"phase": "HEAT", "time_s": 90, "temp_c": 150},
+      {"phase": "SOAK", "time_s": 160, "temp_c": 200},
+      {"phase": "SPIKE", "time_s": 225, "temp_c": 240},
+      {"phase": "COOL", "time_s": 300, "temp_c": 100}
+    ]
+  }
+}
+```
+
+- `id` names this exact version. `settings_id` names the set, and is the same for all its versions.
+- `zone_svs` has one setpoint (°C) per zone, zone 1 first. 0 = zone off.
+- `source` is `REGISTER` or `OVEN`: where the version was made. `based_on_id` is the version that it was made from, or `null`.
+- `profile_version` is the target curve that the settings were made for. It is not always the latest version of the profile.
+- `window`: temperatures in °C, times in s, rates in °C/s. The four soak values are `null` for a profile without a soak.
+- `points`: each point ends its `phase`, and the first point is at 0 s.
+
+**Response Codes:**
+- `200`: Success
+- `401`: API key is missing or not valid
+- `403`: API key does not have access, or the version is still a `DRAFT`
+- `404`: Not found, or for another type of oven
 
 ### Device Endpoints
 

@@ -38,7 +38,7 @@ register/
 ├── BATCH_STATUS_PLAN.md       # Planning doc: a real Batch.status field (Draft/Ready/In Progress/Complete/On Hold/Cancelled) — parked
 ├── DEVICE_GENERATION_PLAN.md  # Planning doc: in-app Device/serial-number generation, replacing spreadsheet import — parked
 ├── VANITY_DOMAINS_PLAN.md     # Planning doc: register#149 vanity-hostname server check, register#150 per-host branding, register#151 favicons/Testomatic default (all done)
-├── REFLOW_PLAN.md            # Planning doc: reflow ovens as Register satellites (OpenTorch): OvenType/Oven, paste profiles, oven settings, runs, API — register#168 and #169 done, #170–#172 to do
+├── REFLOW_PLAN.md            # Planning doc: reflow ovens as Register satellites (OpenTorch): OvenType/Oven, paste profiles, oven settings, runs, API — register#168–#170 done, #171 and #172 to do
 ├── README.md
 └── SETUP.md            # Dev setup instructions
 ```
@@ -396,7 +396,7 @@ R&D project management (register#158 is the umbrella issue; its sub-issues #159�
 
 ### `reflow`
 
-Reflow ovens as satellite devices (the oven side is OpenTorch; plan and decisions: [REFLOW_PLAN.md](REFLOW_PLAN.md)). Built so far: register#168, the models and Django admin, and register#169, the staff pages. API (#170, #171) and run pages (#172) come next. Staff only.
+Reflow ovens as satellite devices (the oven side is OpenTorch; plan and decisions: [REFLOW_PLAN.md](REFLOW_PLAN.md)). Built so far: register#168, the models and Django admin, register#169, the staff pages, and register#170, the read API. Uploads from the oven (#171) and run pages (#172) come next. Staff only.
 
 - **[models.py](pyproj/reflow/models.py)**:
   - `OvenType` — a model of oven: `zone_count`, `zone_layout` (JSON, one entry per zone: `zone`, `label`, `row`, `column`, `span`), `sv_max` and the belt range. `Oven` — one physical oven, with its own `api_key` / `regenerate_api_key()`, like `testing.Tester`.
@@ -411,7 +411,8 @@ Reflow ovens as satellite devices (the oven side is OpenTorch; plan and decision
 - **Pages** ([views.py](pyproj/reflow/views.py), `reflow:` URLs): Ovens and Reflow Profiles in the sidebar, Oven Types under Settings. The profile page shows the latest version's curve, window and points, and a card per `OvenSettings`. Deletes, discards, "Save as New Version" and the simple forms share `confirm_page.html` and `form_page.html`.
 - **Draft editors** (`profile_draft_edit`, `settings_draft_edit`): the form works on a scratch, unsaved version instance. A draft is made or changed only when a valid POST changes something, so opening an editor never makes a draft and a SAVED row is never touched. A draft may be incomplete; `_problems()` shows why it can't be saved yet.
 - **`OvenType.zone_grid(values)`** + `partial-zones.html` draw anything per zone in the oven's own layout (values or form fields).
-- Tests: `reflow/tests/test_reflow_models.py`, `reflow/tests/test_reflow_views.py`.
+- **API** ([api.py](pyproj/reflow/api.py), [schemas.py](pyproj/reflow/schemas.py)): `GET reflow/oven/`, `reflow/settings/` (latest SAVED version of each set) and `reflow/settings/{version_id}/`, with `AuthByUserOrOvenApiKey`. Start any new query from `_visible_versions()`: it limits an oven key to its own oven type (another type is `404`). Never return a `DRAFT`.
+- Tests: `reflow/tests/test_reflow_models.py`, `test_reflow_views.py`, `test_reflow_api.py`. The API tests go through the real URLs, and one lists every route that accepts an oven key: extend it when a route is added.
 
 ### `pcba`
 
@@ -442,7 +443,7 @@ Custom user model using **email as username** instead of a username field. Users
 
 - **[models.py](pyproj/authuser/models.py)** — `User` extends `AbstractBaseUser`. Get it via `from django.contrib.auth import get_user_model`. `api_key` is a unique, nullable `CharField`; `regenerate_api_key()` sets it to `secrets.token_urlsafe(32)`, saves, and returns the new key — the single place both the self-service and staff-side regenerate actions call, so key generation logic isn't duplicated.
 - **[views.py](pyproj/authuser/views.py)** / **[urls.py](pyproj/authuser/urls.py)** — alongside the existing `user_settings` page (`/accounts/settings/`), `user_settings_regenerate_key` (`/accounts/settings/regenerate-key/`, POST-only) lets a user regenerate their own API key from their settings page. Named distinctly from `crm.views.users.user_regenerate_key` (the staff-side equivalent) since neither app namespaces its URLs.
-- **[api.py](pyproj/authuser/api.py)** / **[schemas.py](pyproj/authuser/schemas.py)** (issue #4 on testomatic-ui) — `POST /api/v1/auth/verify/`, letting a Testomatic device check an operator's Register email/password (via Django's own `authenticate()`) without implementing a browser login flow. Gated by the *device's* `X-API-Key`, not the operator's — the device doesn't need to be staff itself, since it's only ever checking someone else's credentials. Refuses (`403`) valid credentials for a non-staff user; doesn't distinguish an unknown email from a wrong password (both `401`), to avoid confirming which addresses have accounts.
+- **[api.py](pyproj/authuser/api.py)** / **[schemas.py](pyproj/authuser/schemas.py)** (issue #4 on testomatic-ui) — `POST /api/v1/auth/verify/`, letting a Testomatic device check an operator's Register email/password (via Django's own `authenticate()`) without implementing a browser login flow. Gated by the *device's* `X-API-Key` (a `User` key, or an `Oven` key since register#170), not the operator's — the device doesn't need to be staff itself, since it's only ever checking someone else's credentials. Refuses (`403`) valid credentials for a non-staff user; doesn't distinguish an unknown email from a wrong password (both `401`), to avoid confirming which addresses have accounts.
 
 ### `conf`
 
@@ -501,6 +502,8 @@ API keys are per-`User` (`authuser.User.api_key`), not per-`Org` as in earlier v
 - **Onboarding**: staff-created users (`crm.views.users.user_add`) get an unusable password and an emailed "set your password" link (reusing `authuser.views.SuperHousePasswordResetView`'s templates/from-address) rather than a key being set up front — they'd regenerate their own key from settings once they're logged in, if they need API access.
 
 **`Tester` keys (2026-09-29).** `testing.Tester` (a physical Testomatic chassis) also has its own `api_key`/`regenerate_api_key()`, mirroring `User`'s exactly (same `secrets.token_urlsafe(32)` format, no distinguishing prefix) — staff regenerate it from the Tester edit page (`/testers/<id>/`, `testing.views.tester_regenerate_key`). Unlike `User` keys, `Tester` keys are **not** accepted by the shared router-default `AuthByApiKey` (`api/routes.py`'s `Router(auth=AuthByApiKey())`) — every other endpoint's org-scoping helpers assume `request.auth` is a `User` with `.is_staff`. Instead, `api/auth.py`'s `AuthByUserOrTesterApiKey` (tries a `User` key first, falls back to `Tester`) is applied per-route, currently only to `post_device_program` — the one endpoint that creates `DeviceEvent`s via the API, and so is the seam that needs to know which actor type authenticated (see `CreatedByMixin` above). **Tester-authenticated requests are unscoped** — `Tester` has no `Org`/client relationship, so any valid tester key can program any device; this is a deliberate, accepted gap pending a real need to scope testers to specific clients.
+
+**`Oven` keys (2026-12-16, register#170).** `reflow.Oven` has the same kind of key, from the Oven edit page. `AuthByUserOrOvenApiKey` accepts it on `auth/verify/` and the `reflow/` endpoints only. It and `AuthByUserOrTesterApiKey` are subclasses of `AuthByUserOrDeviceApiKey` that set `device_model`; add another kind of device the same way. On these routes `request.auth` may be an `Oven`, which has no `.is_staff`. Unlike tester keys, oven keys are scoped: an oven sees only itself and its type's settings.
 
 ## Configuration / Environment
 

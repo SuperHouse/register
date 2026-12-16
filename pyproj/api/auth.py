@@ -4,6 +4,7 @@ from django.conf import settings
 from ninja.security import APIKeyHeader
 
 from authuser.models import User
+from reflow.models import Oven
 from testing.models import Tester
 
 
@@ -72,47 +73,42 @@ class AuthByApiKey(APIKeyHeader):
             ip = request.META.get('REMOTE_ADDR')
         return ip
 
+    def is_allowed_ip(self, request):
+        ip_addr = ipaddress.ip_address(self.get_client_ip(request))
+        return ip_addr in self.local_network or any(
+            ip_addr in network for network in self.allowed_ipv4_networks)
+
     def authenticate(self, request, key):
-        request_from = self.get_client_ip(request)
-        ip_addr = ipaddress.ip_address(request_from)
-
-        allow = False
-        if ip_addr in self.local_network:
-            allow = True
-        if any(ip_addr in network for network in self.allowed_ipv4_networks):
-            allow = True
-
-        if not allow:
+        if not key or not self.is_allowed_ip(request):
             return None
-
-        if not key:
-            return None
-
         return User.objects.filter(api_key=key, is_active=True).first()
 
 
-class AuthByUserOrTesterApiKey(AuthByApiKey):
-    """Like AuthByApiKey, but also resolves a Tester (a physical Testomatic chassis) key.
+class AuthByUserOrDeviceApiKey(AuthByApiKey):
+    """Like AuthByApiKey, but if the key is not a User's, also looks for a `device_model` row
+    that has it. Use a subclass.
 
-    Not used as the router's default auth - most endpoints assume request.auth is a
-    User with `.is_staff`, which a Tester doesn't have. Apply this explicitly, per-route,
-    only to endpoints meant to accept a tester chassis uploading its own results.
+    Never the router's default auth: most endpoints assume request.auth is a User with
+    `.is_staff`, which a device doesn't have. Apply a subclass per route, only to endpoints
+    meant for that kind of device.
     """
+    device_model = None
+
     def authenticate(self, request, key):
         user = super().authenticate(request, key)
         if user:
             return user
-
-        request_from = self.get_client_ip(request)
-        ip_addr = ipaddress.ip_address(request_from)
-
-        allow = False
-        if ip_addr in self.local_network:
-            allow = True
-        if any(ip_addr in network for network in self.allowed_ipv4_networks):
-            allow = True
-
-        if not allow or not key:
+        if not key or not self.is_allowed_ip(request):
             return None
+        return self.device_model.objects.filter(api_key=key).first()
 
-        return Tester.objects.filter(api_key=key).first()
+
+class AuthByUserOrTesterApiKey(AuthByUserOrDeviceApiKey):
+    """Also accepts a Tester (a physical Testomatic chassis), for uploading its own results."""
+    device_model = Tester
+
+
+class AuthByUserOrOvenApiKey(AuthByUserOrDeviceApiKey):
+    """Also accepts an Oven (a reflow oven running OpenTorch): its sync endpoints in
+    reflow/api.py, and auth/verify/ for its operators' logins."""
+    device_model = Oven

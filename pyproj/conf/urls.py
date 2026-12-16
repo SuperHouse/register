@@ -24,6 +24,7 @@ from api.app import api
 from authuser import api as authuser_api  # noqa: F401 — registers authuser endpoints on the shared router
 from device import api as device_api  # noqa: F401 — registers device endpoints on the shared router
 from crm.views import api as crm_api  # noqa: F401 — registers crm endpoints on the shared router
+from reflow import api as reflow_api  # noqa: F401 — registers reflow endpoints on the shared router
 from testing import api as testing_api  # noqa: F401 — registers testing endpoints on the shared router
 from crm import views as crm_views
 from conf.media import serve_media
