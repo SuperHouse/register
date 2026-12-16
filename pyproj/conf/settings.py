@@ -62,6 +62,7 @@ INSTALLED_APPS = [
     'erp',
     'testing',
     'project',
+    'reflow',
     'pcba',
     "pcba.designs"
 ]

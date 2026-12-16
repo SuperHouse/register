@@ -21,11 +21,21 @@ def _flush_app_data(include_users=False):
     from easy_thumbnails.models import Source, Thumbnail
     from testing.models import ManualCheck, Tester, TestModule, TestModuleType, TestStep, TestSuite
     from project.models import Project
+    from reflow.models import Oven, OvenSettings, OvenSettingsVersion, OvenType, ProbePass, ReflowProfile, ReflowProfilePoint, ReflowProfileVersion, ReflowRun
 
     if include_users:
         from django.contrib.auth import get_user_model
         get_user_model().objects.all().delete()
 
+    ProbePass.objects.all().delete()
+    ReflowRun.objects.all().delete()
+    OvenSettingsVersion.objects.all().delete()
+    OvenSettings.objects.all().delete()
+    ReflowProfilePoint.objects.all().delete()
+    ReflowProfileVersion.objects.all().delete()
+    ReflowProfile.objects.all().delete()
+    Oven.objects.all().delete()
+    OvenType.objects.all().delete()
     Project.objects.all().delete()
     TestModule.objects.all().delete()
     TestModuleType.objects.all().delete()
@@ -83,6 +93,12 @@ def _upgrade_legacy_records(data):
     for obj in data:
         if obj['model'] == 'device.design' and obj['pk'] in fusion_design_pks and not obj['fields'].get('cad_tool'):
             obj['fields']['cad_tool'] = 'FUSION'
+
+    # reflow 0002 created the Torch R350 oven type. The flush deletes it, and an archive from
+    # before the reflow app has no copy to load, so add it.
+    if not any(obj['model'] == 'reflow.oventype' for obj in data):
+        from reflow.r350 import R350
+        data.append({'model': 'reflow.oventype', 'pk': 1, 'fields': dict(R350)})
 
 
 class Command(BaseCommand):

@@ -1,6 +1,6 @@
 # Reflow Plan
 
-**Status: planned, not started (2026-12-16). Issues register#168 to register#172.** The models, API and pages Register needs so that
+**Status: step 1 of 5 done (2026-12-16): register#168, the models. Next: register#169. Issues register#168 to register#172.** The models, API and pages Register needs so that
 a reflow oven running OpenTorch can work as a satellite device of Register, in the same way as a
 Testomatic tester. The oven side is planned in the OpenTorch project
 (`~/Dropbox/SuperHouse/Projects/OPENTORCH/replacement-plan.md`, sections "Register integration",
@@ -263,6 +263,21 @@ endpoints, for testing.
    This is enough for the oven to log in and sync profiles.
 4. register#171: settings upload, run upload, passes upload.
 5. register#172: run pages.
+
+### Decided while building step 1 (register#168, 2026-12-16)
+
+- **Lowest belt speed:** 1 Hz for the R350. The plan gave no value, and OpenTorch's supervisor has
+  only an upper limit (15 Hz). It is a sanity check, and can be changed in the admin.
+- **The target curve is checked as a whole when a draft is saved** (`save_version()`), not point by
+  point, because an edit of several points passes through states that are wrong one by one. A curve
+  needs at least two points.
+- **A settings version must use a version of its own paste profile.** The plan did not say so.
+- **The database allows one draft per parent** (a partial unique constraint). `TestSuite` leaves
+  this to its views.
+- **`based_on` may be a version of another set,** because a conflicting upload becomes a new set.
+  A draft made in Register also records what it was forked from.
+- **The validation is in `clean()`, and Django does not run that on `save()`.** Forms run it. The
+  API (register#171) must call `full_clean()` or `save_version()` itself.
 
 ### Open items
 
