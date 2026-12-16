@@ -1,0 +1,55 @@
+{% extends "device/base-with-sidebar.html" %}
+
+{% block title %}
+    Oven Types - {{ brand_name }} Device Register
+{% endblock title %}
+
+{% block h1 %}
+    Oven Types
+{% endblock h1 %}
+
+{% block content %}
+    <p class="text-body-secondary">
+        A model of reflow oven, with its heater zones and limits. Oven settings are made for a type of oven. The ovens
+        themselves are on the <a href="{% url 'reflow:oven_list' %}">Ovens</a> page.
+    </p>
+
+    <div class="card">
+        <div class="card-body overflow-x-auto">
+            <table class="table table-striped align-middle">
+                <thead>
+                    <tr class="highlight">
+                        <th style="width: 60px;"></th>
+                        <th>Name</th>
+                        <th>Zones</th>
+                        <th>Highest Setpoint</th>
+                        <th>Belt Speed</th>
+                        <th>Ovens</th>
+                        <th style="width: 90px;"></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for oven_type in oven_types %}
+                        <tr>
+                            <td>#{{ oven_type.pk }}</td>
+                            <td>{{ oven_type.name }}</td>
+                            <td>{{ oven_type.zone_count }}</td>
+                            <td>{{ oven_type.sv_max }} &deg;C</td>
+                            <td>{{ oven_type.belt_hz_min|floatformat }} to {{ oven_type.belt_hz_max|floatformat }} Hz</td>
+                            <td>{{ oven_type.ovens.all|length }}</td>
+                            <td class="text-nowrap">
+                                <div class="d-flex gap-1">
+                                    <a href="{% url 'reflow:oven_type_edit' oven_type.pk %}" class="btn btn-sm btn-outline-secondary" title="Edit"><i class="cil-pencil"></i></a>
+                                    <a href="{% url 'reflow:oven_type_delete' oven_type.pk %}" class="btn btn-sm btn-outline-danger" title="Delete"><i class="cil-trash"></i></a>
+                                </div>
+                            </td>
+                        </tr>
+                    {% empty %}
+                        <tr><td colspan="7"><i>There are no oven types yet.</i></td></tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+            <a href="{% url 'reflow:oven_type_add' %}" class="btn btn-primary">Add Oven Type</a>
+        </div>
+    </div>
+{% endblock content %}

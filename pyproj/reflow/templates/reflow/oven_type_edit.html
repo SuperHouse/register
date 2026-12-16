@@ -1,0 +1,32 @@
+{% extends "device/base-with-sidebar.html" %}
+
+{% block title %}
+    {% if oven_type %}Edit{% else %}Add{% endif %} Oven Type - {{ brand_name }} Device Register
+{% endblock title %}
+
+{% block h1 %}
+    {% if oven_type %}Edit Oven Type #{{ oven_type.pk }}{% else %}Add Oven Type{% endif %}
+{% endblock h1 %}
+
+{% block content %}
+    {% if grid %}
+        <div class="card mb-3">
+            <div class="card-body">
+                <h5 class="card-title">Zones</h5>
+                {% include "reflow/partial-zones.html" %}
+            </div>
+        </div>
+    {% endif %}
+    <div class="card">
+        <div class="card-body">
+            <form method="post">
+                {% csrf_token %}
+                {% include "reflow/partial-fields.html" %}
+                <div class="d-flex gap-2">
+                    <button type="submit" class="btn btn-primary">{% if oven_type %}Save Changes{% else %}Add Oven Type{% endif %}</button>
+                    <a href="{% url 'reflow:oven_type_list' %}" class="btn btn-secondary">Cancel</a>
+                </div>
+            </form>
+        </div>
+    </div>
+{% endblock content %}

@@ -1,0 +1,90 @@
+{% extends "device/base-with-sidebar.html" %}
+
+{% block title %}
+    Edit {{ profile.name }} - {{ brand_name }} Device Register
+{% endblock title %}
+
+{% block h1 %}
+    {{ profile.name }}
+{% endblock h1 %}
+
+{% block content %}
+    <form method="post">
+        {% csrf_token %}
+        {% include "reflow/partial-draft-note.html" %}
+        <div class="row">
+            <div class="col-12 col-lg-6 mb-3">
+                <div class="card h-100">
+                    <div class="card-body">
+                        <h5 class="card-title">Target Curve</h5>
+                        <p class="text-body-secondary">
+                            The first point is at 0 s. Each other point ends a phase. The points are put in order of time.
+                        </p>
+                        {{ formset.management_form }}
+                        {% if formset.non_form_errors %}<div class="alert alert-danger">{{ formset.non_form_errors }}</div>{% endif %}
+                        <table class="table align-middle">
+                            <thead><tr><th>Phase</th><th>Time (s)</th><th>Temperature (&deg;C)</th><th style="width: 50px;"></th></tr></thead>
+                            <tbody id="points">
+                                {% for form in formset %}{% include "reflow/partial-point-row.html" %}{% endfor %}
+                            </tbody>
+                        </table>
+                        <template id="point-template">{% include "reflow/partial-point-row.html" with form=formset.empty_form %}</template>
+                        <button type="button" class="btn btn-sm btn-outline-secondary" id="add-point">Add Point</button>
+                    </div>
+                </div>
+            </div>
+            <div class="col-12 col-lg-6 mb-3">
+                <div class="card h-100">
+                    <div class="card-body">
+                        <h5 class="card-title">Process Window</h5>
+                        <p class="text-body-secondary">
+                            The limits from the paste datasheet. Leave the four soak values empty for a profile without a soak.
+                        </p>
+                        {% if form.non_field_errors %}<div class="alert alert-danger">{{ form.non_field_errors }}</div>{% endif %}
+                        <table class="table align-middle">
+                            <thead><tr><th></th><th>Lowest</th><th>Highest</th></tr></thead>
+                            <tbody>
+                                {% for label, unit, low, high in form.window_rows %}
+                                    <tr>
+                                        <td>{{ label }} ({{ unit }})</td>
+                                        <td>{% if low %}{{ low }}{% if low.errors %}<div class="text-danger small">{{ low.errors }}</div>{% endif %}{% endif %}</td>
+                                        <td>{{ high }}{% if high.errors %}<div class="text-danger small">{{ high.errors }}</div>{% endif %}</td>
+                                    </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </div>
+        <div class="d-flex gap-2">
+            <button type="submit" class="btn btn-primary">Save Draft</button>
+            <a href="{{ back }}" class="btn btn-secondary">Cancel</a>
+        </div>
+    </form>
+{% endblock content %}
+
+{% block extra_js %}
+    {{ block.super }}
+    <script>
+        (function () {
+            const rows = document.getElementById('points');
+            const total = document.querySelector('[name="points-TOTAL_FORMS"]');
+            const template = document.getElementById('point-template');
+            function add() {
+                rows.insertAdjacentHTML('beforeend', template.innerHTML.replaceAll('__prefix__', total.value));
+                total.value = Number(total.value) + 1;
+            }
+            document.getElementById('add-point').addEventListener('click', add);
+            rows.addEventListener('click', function (event) {
+                const button = event.target.closest('[data-remove-point]');
+                if (!button) return;
+                // The row stays in the form, marked as deleted, so that the numbering has no gap.
+                const row = button.closest('tr');
+                row.querySelector('[name$="-DELETE"]').checked = true;
+                row.hidden = true;
+            });
+            if (!rows.children.length) { add(); add(); }
+        })();
+    </script>
+{% endblock extra_js %}

@@ -1,0 +1,64 @@
+{# Draws #curve-chart from the JSON in #curve-data (views._curve). Include in extra_js. #}
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+<script>
+    (function () {
+        const dataEl = document.getElementById('curve-data');
+        const canvas = document.getElementById('curve-chart');
+        if (!dataEl || !canvas || typeof Chart === 'undefined') return;
+        const curve = JSON.parse(dataEl.textContent);
+        const CURVE = '#2a78d6', REFERENCE = '#6b6a65', BAND = 'rgba(107, 106, 101, 0.12)', GRID = '#e1e0d9';
+
+        // The liquidus line and the peak window, behind the curve, with their names beside them.
+        const references = {
+            id: 'references',
+            beforeDatasetsDraw(chart) {
+                const {ctx, chartArea: area, scales: {y}} = chart;
+                const low = y.getPixelForValue(curve.peak[0]), high = y.getPixelForValue(curve.peak[1]);
+                const liquidus = y.getPixelForValue(curve.liquidus);
+                ctx.save();
+                ctx.fillStyle = BAND;
+                ctx.fillRect(area.left, high, area.width, Math.max(low - high, 1));
+                ctx.strokeStyle = REFERENCE;
+                ctx.setLineDash([5, 4]);
+                ctx.beginPath();
+                ctx.moveTo(area.left, liquidus);
+                ctx.lineTo(area.right, liquidus);
+                ctx.stroke();
+                ctx.fillStyle = REFERENCE;
+                ctx.font = '12px sans-serif';
+                ctx.textBaseline = 'bottom';
+                ctx.fillText('Peak window ' + curve.peak[0] + ' to ' + curve.peak[1] + ' °C', area.left + 8, high - 2);
+                ctx.textBaseline = 'top';
+                ctx.fillText('Liquidus ' + curve.liquidus + ' °C', area.left + 8, liquidus + 3);
+                ctx.restore();
+            },
+        };
+
+        const top = Math.max(curve.peak[1], curve.liquidus, ...curve.points.map(p => p.y));
+        new Chart(canvas, {
+            type: 'line',
+            data: {datasets: [{
+                label: 'Target', data: curve.points, borderColor: CURVE, backgroundColor: CURVE,
+                borderWidth: 2, pointRadius: 4, pointHoverRadius: 6, tension: 0,
+            }]},
+            options: {
+                animation: false,
+                responsive: true,
+                maintainAspectRatio: false,
+                interaction: {mode: 'nearest', axis: 'x', intersect: false},
+                scales: {
+                    x: {type: 'linear', min: 0, title: {display: true, text: 'Time (s)'}, grid: {color: GRID}},
+                    y: {min: 0, max: Math.ceil((top + 20) / 50) * 50, title: {display: true, text: 'Temperature (°C)'}, grid: {color: GRID}},
+                },
+                plugins: {
+                    legend: {display: false},
+                    tooltip: {displayColors: false, callbacks: {
+                        title: items => items.length ? items[0].parsed.x + ' s' : '',
+                        label: item => item.parsed.y + ' °C' + (item.dataIndex ? ', end of ' + item.raw.phase.toLowerCase() : ''),
+                    }},
+                },
+            },
+            plugins: [references],
+        });
+    })();
+</script>

@@ -46,6 +46,16 @@ class OvenType(models.Model):
         if errors:
             raise ValidationError(errors)
 
+    def zone_grid(self, values):
+        """The zones for reflow/partial-zones.html: each with its place in a CSS grid (top row 1,
+        bottom row 3, the belt between them) and its entry of `values` (zone 1 first)."""
+        return {
+            'columns': max(z['column'] + z['span'] - 1 for z in self.zone_layout),
+            'cells': [{'zone': z['zone'], 'label': z['label'], 'value': values[z['zone'] - 1],
+                       'row': 1 if z['row'] == 'top' else 3, 'column': z['column'], 'span': z['span']}
+                      for z in sorted(self.zone_layout, key=lambda z: (z['row'] != 'top', z['column']))],
+        }
+
     def _layout_problem(self):
         layout = self.zone_layout
         if not isinstance(layout, list) or not all(isinstance(z, dict) for z in layout):
@@ -203,6 +213,17 @@ class ReflowProfileVersion(Version):
         ('peak_min_c', 'peak_max_c'),
         ('t40_to_peak_min_s', 't40_to_peak_max_s'),
     ]
+    # How the pages show the window: label, unit, lowest (or None) and highest.
+    MEASURES = [
+        ('Average ramp, 40 °C to soak', '°C/s', 'ramp_avg_min', 'ramp_avg_max'),
+        ('Steepest ramp', '°C/s', None, 'ramp_max'),
+        ('Soak temperature', '°C', 'soak_min_c', 'soak_max_c'),
+        ('Soak time', 's', 'soak_min_s', 'soak_max_s'),
+        ('Time above liquidus', 's', 'tal_min_s', 'tal_max_s'),
+        ('Peak', '°C', 'peak_min_c', 'peak_max_c'),
+        ('40 °C to peak', 's', 't40_to_peak_min_s', 't40_to_peak_max_s'),
+        ('Steepest cooling', '°C/s', None, 'cool_max'),
+    ]
     SOAK_FIELDS = ['soak_min_c', 'soak_max_c', 'soak_min_s', 'soak_max_s']
     WINDOW_FIELDS = [f for pair in RANGES for f in pair] + ['ramp_max', 'cool_max']
 
@@ -247,6 +268,12 @@ class ReflowProfileVersion(Version):
             errors[missing] = 'Fill in all four soak values, or none for a profile without a soak.'
         if errors:
             raise ValidationError(errors)
+
+    def window(self):
+        """[(label, unit, lowest or None, highest)], without the measures it does not have."""
+        rows = [(label, unit, getattr(self, low) if low else None, getattr(self, high))
+                for label, unit, low, high in self.MEASURES]
+        return [r for r in rows if r[3] is not None]
 
     def check_complete(self):
         super().check_complete()
@@ -363,6 +390,13 @@ class OvenSettingsVersion(Version):
 
     def __str__(self):
         return f'{self.settings} v{self.version}'
+
+    def zone_grid(self):
+        return self.settings.oven_type.zone_grid(self.zone_svs)
+
+    @property
+    def creator(self):
+        return self.created_by_user or self.created_by_oven
 
     def clean(self):
         errors = {}

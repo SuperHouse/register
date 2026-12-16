@@ -1,0 +1,27 @@
+{% extends "device/base-with-sidebar.html" %}
+
+{% block title %}
+    {{ oven_settings.name }} v{{ version.version }} - {{ brand_name }} Device Register
+{% endblock title %}
+
+{% block h1 %}
+    {{ oven_settings.name }} v{{ version.version }}
+{% endblock h1 %}
+
+{% block content %}
+    <p><a href="{{ back }}">&laquo; Back to {{ oven_settings.profile }}</a></p>
+    <div class="card">
+        <div class="card-body">
+            <p>
+                {% include "reflow/partial-version-badge.html" %}
+                {{ oven_settings.oven_type }}. Made in {{ version.get_source_display }}{% if version.creator %} by {{ version.creator }}{% endif %}, {{ version.created_dt|date:"j-M-Y H:i" }}{% if version.based_on %}, from {{ version.based_on.settings.name }} v{{ version.based_on.version }}{% endif %}.
+                {% if version.notes %}<br>{{ version.notes|linebreaksbr }}{% endif %}
+            </p>
+            {% include "reflow/partial-zones.html" with grid=version.zone_grid %}
+            <p class="mt-3 mb-0">
+                <strong>Belt:</strong> {{ version.belt_hz|floatformat:2 }} Hz.
+                <strong>Made for:</strong> <a href="{% url 'reflow:profile_version_detail' oven_settings.profile_id version.profile_version.version %}">target curve v{{ version.profile_version.version }}</a>.
+            </p>
+        </div>
+    </div>
+{% endblock content %}

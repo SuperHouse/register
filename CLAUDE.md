@@ -38,7 +38,7 @@ register/
 ├── BATCH_STATUS_PLAN.md       # Planning doc: a real Batch.status field (Draft/Ready/In Progress/Complete/On Hold/Cancelled) — parked
 ├── DEVICE_GENERATION_PLAN.md  # Planning doc: in-app Device/serial-number generation, replacing spreadsheet import — parked
 ├── VANITY_DOMAINS_PLAN.md     # Planning doc: register#149 vanity-hostname server check, register#150 per-host branding, register#151 favicons/Testomatic default (all done)
-├── REFLOW_PLAN.md            # Planning doc: reflow ovens as Register satellites (OpenTorch): OvenType/Oven, paste profiles, oven settings, runs, API — planned, not started (register#168–#172)
+├── REFLOW_PLAN.md            # Planning doc: reflow ovens as Register satellites (OpenTorch): OvenType/Oven, paste profiles, oven settings, runs, API — register#168 and #169 done, #170–#172 to do
 ├── README.md
 └── SETUP.md            # Dev setup instructions
 ```
@@ -396,7 +396,7 @@ R&D project management (register#158 is the umbrella issue; its sub-issues #159�
 
 ### `reflow`
 
-Reflow ovens as satellite devices (the oven side is OpenTorch; plan and decisions: [REFLOW_PLAN.md](REFLOW_PLAN.md)). Built so far: register#168, the models and Django admin. Staff pages (#169), API (#170, #171) and run pages (#172) come next. Staff only.
+Reflow ovens as satellite devices (the oven side is OpenTorch; plan and decisions: [REFLOW_PLAN.md](REFLOW_PLAN.md)). Built so far: register#168, the models and Django admin, and register#169, the staff pages. API (#170, #171) and run pages (#172) come next. Staff only.
 
 - **[models.py](pyproj/reflow/models.py)**:
   - `OvenType` — a model of oven: `zone_count`, `zone_layout` (JSON, one entry per zone: `zone`, `label`, `row`, `column`, `span`), `sv_max` and the belt range. `Oven` — one physical oven, with its own `api_key` / `regenerate_api_key()`, like `testing.Tester`.
@@ -408,7 +408,10 @@ Reflow ovens as satellite devices (the oven side is OpenTorch; plan and decision
 - **[r350.py](pyproj/reflow/r350.py)** — the "Torch R350" type, created by migration `0002` and by `import_data`'s `_upgrade_legacy_records()` when an archive has no oven type (made before this app).
 - In `OvenSettingsVersion` the field `settings` hides a module-level `settings`, so `models.py` imports Django's as `django_settings`.
 - Included in `export_data`/`import_data`; `_flush_app_data()` deletes these models first, children before parents because of the `PROTECT` FKs.
-- Tests: `reflow/tests/test_reflow_models.py`.
+- **Pages** ([views.py](pyproj/reflow/views.py), `reflow:` URLs): Ovens and Reflow Profiles in the sidebar, Oven Types under Settings. The profile page shows the latest version's curve, window and points, and a card per `OvenSettings`. Deletes, discards, "Save as New Version" and the simple forms share `confirm_page.html` and `form_page.html`.
+- **Draft editors** (`profile_draft_edit`, `settings_draft_edit`): the form works on a scratch, unsaved version instance. A draft is made or changed only when a valid POST changes something, so opening an editor never makes a draft and a SAVED row is never touched. A draft may be incomplete; `_problems()` shows why it can't be saved yet.
+- **`OvenType.zone_grid(values)`** + `partial-zones.html` draw anything per zone in the oven's own layout (values or form fields).
+- Tests: `reflow/tests/test_reflow_models.py`, `reflow/tests/test_reflow_views.py`.
 
 ### `pcba`
 

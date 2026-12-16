@@ -1,0 +1,49 @@
+{% extends "device/base-with-sidebar.html" %}
+
+{% block title %}
+    Edit Oven - {{ brand_name }} Device Register
+{% endblock title %}
+
+{% block h1 %}
+    Edit Oven #{{ oven.pk }}
+{% endblock h1 %}
+
+{% block content %}
+    <div class="row">
+        <div class="col-12 col-md-8 col-lg-6">
+            <div class="card mb-3">
+                <div class="card-body">
+                    <form method="post">
+                        {% csrf_token %}
+                        {% include "reflow/partial-fields.html" %}
+                        <div class="d-flex gap-2">
+                            <button type="submit" class="btn btn-primary">Save Changes</button>
+                            <a href="{% url 'reflow:oven_list' %}" class="btn btn-secondary">Cancel</a>
+                        </div>
+                    </form>
+                </div>
+            </div>
+
+            <div class="card">
+                <div class="card-body">
+                    <h5 class="card-title">API Key</h5>
+                    <p>
+                        {% if oven.api_key %}
+                            <code>{{ oven.api_key }}</code>
+                            <button type="button" class="btn btn-sm btn-outline-secondary py-0" title="Copy to clipboard"
+                                    data-copy-text="{{ oven.api_key }}" onclick="copyToClipboard(this)">
+                                <i class="bi bi-clipboard"></i>
+                            </button>
+                        {% else %}
+                            <i>Not set</i>
+                        {% endif %}
+                    </p>
+                    <form method="post" action="{% url 'reflow:oven_regenerate_key' oven.pk %}">
+                        {% csrf_token %}
+                        <button type="submit" class="btn btn-outline-secondary">{% if oven.api_key %}Regenerate{% else %}Generate{% endif %} Key</button>
+                    </form>
+                </div>
+            </div>
+        </div>
+    </div>
+{% endblock content %}

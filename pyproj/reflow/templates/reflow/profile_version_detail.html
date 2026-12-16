@@ -1,0 +1,26 @@
+{% extends "device/base-with-sidebar.html" %}
+
+{% block title %}
+    {{ profile.name }} v{{ version.version }} - {{ brand_name }} Device Register
+{% endblock title %}
+
+{% block h1 %}
+    {{ profile.name }} v{{ version.version }}
+{% endblock h1 %}
+
+{% block content %}
+    <p><a href="{% url 'reflow:profile_detail' profile.pk %}">&laquo; Back to {{ profile.name }}</a></p>
+    <div class="card">
+        <div class="card-body">
+            <p>{% include "reflow/partial-version-badge.html" %} Created {{ version.created_dt|date:"j-M-Y H:i" }}.{% if version.notes %}<br>{{ version.notes|linebreaksbr }}{% endif %}</p>
+            <div class="mb-3" style="height: 320px;"><canvas id="curve-chart" role="img" aria-label="Target curve. The points are in the table below."></canvas></div>
+            {{ curve|json_script:"curve-data" }}
+            {% include "reflow/partial-window.html" %}
+        </div>
+    </div>
+{% endblock content %}
+
+{% block extra_js %}
+    {{ block.super }}
+    {% include "reflow/partial-curve-js.html" %}
+{% endblock extra_js %}

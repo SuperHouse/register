@@ -1,0 +1,5 @@
+<p class="text-body-secondary">
+    {% if not latest %}This becomes draft version 1.
+    {% elif latest.is_draft %}You are editing draft version {{ latest.version }}.
+    {% else %}Version {{ latest.version }} is saved and does not change. Your changes start a new draft, version {{ latest.version|add:1 }}.{% endif %}
+</p>

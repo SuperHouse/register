@@ -18,8 +18,10 @@ The left sidebar provides links to the main sections:
 | [Batches](batches.md) | Production run tracking |
 | [Boards](boards.md) | Individual PCBs by serial number |
 | [Designs](designs.md) | Board types and their associated files |
+| [Ovens](reflow-profiles.md#ovens) | Reflow ovens and their API keys |
+| [Reflow Profiles](reflow-profiles.md) | Target curves for solder pastes, and the oven settings for them |
 | [Organisations](organisations.md) | Customers and their users |
 | [Parts](parts.md) | Component library with sourcing and pricing |
-| Settings | Production stages, locations, BOM import rules |
+| Settings | Production stages, locations, oven types, BOM import rules |
 
 The current application version is shown at the bottom of the sidebar and links to the source repository.

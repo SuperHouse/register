@@ -1,0 +1,2 @@
+{# `version`, and `current` (the latest saved version, or None). #}
+{% if version.is_draft %}<span class="badge bg-warning text-dark">Draft</span>{% elif current and version.pk == current.pk %}<span class="badge bg-primary">Current</span>{% endif %}

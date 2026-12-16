@@ -56,6 +56,7 @@ urlpatterns = [
     path('', include('erp.urls')),
     path('', include('testing.urls')),
     path('', include('project.urls')),
+    path('', include('reflow.urls')),
     path('office/', admin.site.urls),
     path('accounts/', include('authuser.urls')),
     path('favicon.ico', crm_views.favicon, name='favicon'),

@@ -1,0 +1,28 @@
+{% extends "device/base-with-sidebar.html" %}
+
+{% block title %}
+    {{ title }} - {{ brand_name }} Device Register
+{% endblock title %}
+
+{% block h1 %}
+    {{ title }}
+{% endblock h1 %}
+
+{% block content %}
+    <div class="row">
+        <div class="col-12 col-md-8 col-lg-6">
+            <div class="card">
+                <div class="card-body">
+                    <p>{{ text }}</p>
+                    <form method="post">
+                        {% csrf_token %}
+                        <div class="d-flex gap-2">
+                            <button type="submit" class="btn btn-danger">{{ submit }}</button>
+                            <a href="{{ back }}" class="btn btn-secondary">Cancel</a>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        </div>
+    </div>
+{% endblock content %}

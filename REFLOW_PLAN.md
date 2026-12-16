@@ -1,6 +1,6 @@
 # Reflow Plan
 
-**Status: step 1 of 5 done (2026-12-16): register#168, the models. Next: register#169. Issues register#168 to register#172.** The models, API and pages Register needs so that
+**Status: steps 1 and 2 of 5 done (2026-12-16): register#168, the models, and register#169, the staff pages. Next: register#170. Issues register#168 to register#172.** The models, API and pages Register needs so that
 a reflow oven running OpenTorch can work as a satellite device of Register, in the same way as a
 Testomatic tester. The oven side is planned in the OpenTorch project
 (`~/Dropbox/SuperHouse/Projects/OPENTORCH/replacement-plan.md`, sections "Register integration",
