@@ -20,6 +20,7 @@ The left sidebar provides links to the main sections:
 | [Designs](designs.md) | Board types and their associated files |
 | [Ovens](reflow-profiles.md#ovens) | Reflow ovens and their API keys |
 | [Reflow Profiles](reflow-profiles.md) | Target curves for solder pastes, and the oven settings for them |
+| [Reflow Runs](reflow-runs.md) | Runs that the reflow ovens uploaded |
 | [Organisations](organisations.md) | Customers and their users |
 | [Parts](parts.md) | Component library with sourcing and pricing |
 | Settings | Production stages, locations, oven types, BOM import rules |

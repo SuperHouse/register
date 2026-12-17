@@ -1,6 +1,6 @@
 # Reflow Plan
 
-**Status: steps 1 to 4 of 5 done (2026-12-16): register#168, the models, register#169, the staff pages, register#170, the oven key and settings sync (read), and register#171, the uploads. Next: register#172. Issues register#168 to register#172.** The models, API and pages Register needs so that
+**Status: all 5 steps done (2026-12-17): register#168, the models, register#169, the staff pages, register#170, the oven key and settings sync (read), register#171, the uploads, and register#172, the run pages. Next: the oven side (OpenTorch Phase 4). Issues register#168 to register#172.** The models, API and pages Register needs so that
 a reflow oven running OpenTorch can work as a satellite device of Register, in the same way as a
 Testomatic tester. The oven side is planned in the OpenTorch project
 (`~/Dropbox/SuperHouse/Projects/OPENTORCH/replacement-plan.md`, sections "Register integration",
@@ -21,7 +21,7 @@ Register need for this?
 
 1. **Operator login:** the existing `POST auth/verify/`, called with the oven's own key.
 2. **Profiles to run:** a reflow profile has two parts.
-   - The **paste profile**: the target board temperature curve and the paste's process window,
+   - The **paste profile**: the target board temperature curve,
      from the solder paste datasheet. It is the same for every oven.
    - The **oven settings**: the zone setpoints (SVs) and belt speed that make one model of oven
      produce that curve. They are found by probe passes and do not carry over to another oven
@@ -48,7 +48,7 @@ Register need for this?
 
 | #  | Decision                                                                                                   |
 |----|------------------------------------------------------------------------------------------------------------|
-| 1  | Version the paste profile as well as the oven settings. A settings version and a run record exactly which target they were checked against, and a later change to a paste window does not change old results. |
+| 1  | ~~Version the paste profile as well as the oven settings.~~ Only oven settings have versions (changed 2026-12-17, see below). |
 | 2  | Two models for ovens: `OvenType` (the model of oven, with its zone layout) and `Oven` (one physical oven).  |
 | 3  | The oven uses its own API key (`Oven.api_key`), not a staff user's key. Each run is recorded as from that oven, and the key can be revoked without touching a person's account. |
 | 4  | Only the probe passes the operator saves are uploaded as `ProbePass` rows. The full trace is in the run's CSV either way. |
@@ -87,52 +87,17 @@ One physical oven, like `Tester`. IDs are the auto PK, shown as `#<pk>`.
 
 #### `ReflowProfile`
 
-The identity of a paste profile. Its content is versioned in `ReflowProfileVersion`.
+A solder paste with its target curve. It has no versions.
 
-| Field        | Type                         | Notes                                              |
-|--------------|------------------------------|----------------------------------------------------|
-| `name`       | `CharField`, unique          | "AIM M8 SAC305"                                    |
-| `paste`      | `CharField`                  | "AIM M8 no-clean"                                  |
-| `alloy`      | `CharField`                  | "SAC305"                                           |
-| `liquidus_c` | `PositiveSmallIntegerField`  | 217                                                |
-| `notes`      | `TextField`, blank           | Datasheet reference                                |
-
-#### `ReflowProfileVersion`
-
-One version of the target curve and window. Same versioning as `TestSuite`: `version` auto-managed,
-`status` `DRAFT`/`SAVED`, at most one draft per profile, `UniqueConstraint(['profile', 'version'])`,
-`Meta.ordering = ['profile', '-version']`.
-
-| Field                                   | Type                      | Notes                                                              |
-|-----------------------------------------|---------------------------|--------------------------------------------------------------------|
-| `profile`                               | FK → `ReflowProfile`, `CASCADE` | `related_name='versions'`                                    |
-| `version`, `status`, `created_dt`, `notes` |                        | As `TestSuite`                                                     |
-| `ramp_avg_min`, `ramp_avg_max`          | `DecimalField` (°C/s)     | Average from 40 °C to the soak start                               |
-| `ramp_max`                              | `DecimalField` (°C/s)     | Steepest rise over 10 s before the peak                            |
-| `soak_min_c`, `soak_max_c`              | `PositiveSmallIntegerField`, null | Blank = no soak (ramp-to-spike profile)                    |
-| `soak_min_s`, `soak_max_s`              | `PositiveSmallIntegerField`, null |                                                            |
-| `tal_min_s`, `tal_max_s`                | `PositiveSmallIntegerField` | Time above liquidus                                              |
-| `peak_min_c`, `peak_max_c`              | `PositiveSmallIntegerField` |                                                                  |
-| `t40_to_peak_min_s`, `t40_to_peak_max_s`| `PositiveSmallIntegerField` |                                                                  |
-| `cool_max`                              | `DecimalField` (°C/s)     | Steepest fall over 10 s after the peak                             |
-
-These are the fields of `Target` in OpenTorch's `controller/profile_report.py`, so the oven can
-build its `Target` directly from the API data. Example (AIM M8 SAC305, no-clean): ramp 1–3 °C/s,
-ramp max 3, soak 150–200 °C for 30–90 s, TAL 30–90 s, peak 230–250 °C, 40 °C to peak 180–270 s,
-cooling max 4 °C/s.
-
-#### `ReflowProfilePoint`
-
-One point of the target curve. A version is copied with its points, as `_fork_draft()` copies
-steps.
-
-| Field     | Type                                   | Notes                                             |
-|-----------|----------------------------------------|---------------------------------------------------|
-| `version` | FK → `ReflowProfileVersion`, `CASCADE` | `related_name='points'`                           |
-| `order`   | `PositiveSmallIntegerField`            |                                                   |
-| `phase`   | `CharField`: `HEAT`/`SOAK`/`SPIKE`/`COOL` | The phase the point ends                       |
-| `time_s`  | `PositiveIntegerField`                 | Increases with `order`; the first point is 0 s    |
-| `temp_c`  | `PositiveSmallIntegerField`            |                                                   |
+| Field                                   | Type                             | Notes                                                                 |
+|-----------------------------------------|----------------------------------|-----------------------------------------------------------------------|
+| `name`                                  | `CharField`, unique              | "AIM M8 SAC305"                                                       |
+| `paste`                                 | `CharField`                      | "AIM M8 no-clean"                                                     |
+| `alloy`                                 | `CharField`                      | "SAC305"                                                              |
+| `liquidus_c`                            | `PositiveSmallIntegerField`      | 217                                                                   |
+| `heat_c`, `soak_c`, `spike_c`, `cool_c` | `PositiveSmallIntegerField` (°C) | Temperature at the end of the phase; the spike is the highest         |
+| `heat_s`, `soak_s`, `spike_s`, `cool_s` | `PositiveSmallIntegerField` (s)  | When the board reaches it, from the start of the curve (25 °C at 0 s) |
+| `notes`                                 | `TextField`, blank               | Datasheet reference                                                   |
 
 #### `OvenSettings`
 
@@ -153,7 +118,6 @@ One version of the SVs and belt speed. Same versioning as `TestSuite`.
 |-------------------|----------------------------------------------|---------------------------------------------------------------------------------------|
 | `settings`        | FK → `OvenSettings`, `CASCADE`               | `related_name='versions'`                                                             |
 | `version`, `status`, `created_dt`, `notes` |                     | As `TestSuite`                                                                        |
-| `profile_version` | FK → `ReflowProfileVersion`, `PROTECT`       | The target these settings were tuned against. Must be `SAVED`.                        |
 | `zone_svs`        | `JSONField`                                  | List of `zone_count` integers, zone 1 first, each 0 (zone off) to `sv_max`            |
 | `belt_hz`         | `DecimalField`                               | Within the type's belt range                                                          |
 | `source`          | `CharField`: `REGISTER`/`OVEN`               | Where the version was made                                                            |
@@ -171,7 +135,7 @@ One run uploaded from an oven.
 | `oven`              | FK → `Oven`, `PROTECT`                       | `related_name='runs'`                                                       |
 | `run_uuid`          | `UUIDField`                                  | Made by the oven. `UniqueConstraint(['oven', 'run_uuid'])`                  |
 | `settings_version`  | FK → `OvenSettingsVersion`, `PROTECT`, null  | Null for a run of a draft that was never saved                              |
-| `profile_version`   | FK → `ReflowProfileVersion`, `PROTECT`, null | The target of the probe passes; also set for a draft run (added in register#171) |
+| `profile`           | FK → `ReflowProfile`, `PROTECT`, null        | Its curve is the target of the probe passes; also set for a draft run            |
 | `settings_snapshot` | `JSONField`                                  | What actually ran: SVs, belt speed, and for a draft its name and each revision with its time |
 | `operator`          | FK → `User`, `SET_NULL`, null                |                                                                             |
 | `operator_email`    | `EmailField`                                 | Kept if the user is later deleted                                           |
@@ -194,8 +158,6 @@ A probe pass the operator saved.
 | `start_s`, `end_s` | `PositiveIntegerField`       | Position in the run log                          |
 | `revision`     | `PositiveSmallIntegerField`, null| Draft revision, for a tuning run                 |
 | `ramp_avg`, `ramp_max`, `soak_s`, `tal_s`, `peak_c`, `t40_to_peak_s`, `cool_max` | Decimal / integer, null | The `profile_report.py` measures |
-| `in_window`    | `PositiveSmallIntegerField`      | How many measures are inside the window ("5 of 6") |
-| `checks`       | `PositiveSmallIntegerField`      | How many measures were checked                   |
 
 ### Versioning rules
 
@@ -205,9 +167,6 @@ A probe pass the operator saved.
   number. Register refuses it (`409`) if its `based_on` is not the latest `SAVED` version of that
   set, or if the set has a draft in Register. The oven then saves it as a new named set (for
   example "Trial 1 (oven, 14 Dec)"). Nothing is merged or overwritten.
-- **A settings version keeps its `profile_version`.** When a paste profile gets a new version, old
-  settings versions still point to the old target. A new settings version can be made against the
-  new target.
 
 ### API (Django Ninja, `reflow/api.py` on the shared router)
 
@@ -220,9 +179,9 @@ endpoints, for testing.
 |--------|---------------------------------------|-----------------------------------------------------------------------------------------------------------|
 | POST   | `auth/verify/`                        | Existing endpoint. **Change:** also accept an `Oven` key. User keys work as now, so testomatic-ui is not affected. |
 | GET    | `reflow/oven/`                        | The calling oven: id, name, type, zone layout, SV and belt limits                                          |
-| GET    | `reflow/settings/`                    | For the calling oven's type: the latest `SAVED` version of each named set, each with its profile version, points and window. `DRAFT`s are never returned. |
+| GET    | `reflow/settings/`                    | For the calling oven's type: the latest `SAVED` version of each named set, each with its paste profile and points. `DRAFT`s are never returned. |
 | GET    | `reflow/settings/{version_id}/`       | One settings version in full (JSON). `403` for a `DRAFT`, as for Test Suites.                              |
-| POST   | `reflow/settings/`                    | A settings version saved on the oven: set id or new set name, `based_on`, `profile_version`, SVs, belt, notes, creator email. `201` with the new version; `409` on a conflict (see above); `400` if a value is out of range. |
+| POST   | `reflow/settings/`                    | A settings version saved on the oven: set id or new set name, `based_on`, the profile of a new set, SVs, belt, notes, creator email. `201` with the new version; `409` on a conflict (see above); `400` if a value is out of range. |
 | POST   | `reflow/runs/`                        | Run upload (multipart: JSON fields + `log_file`). See below.                                               |
 | POST   | `reflow/runs/{run_uuid}/passes/`      | A probe pass saved after its run was uploaded                                                              |
 
@@ -243,12 +202,11 @@ endpoints, for testing.
 
 - **Ovens** (sidebar, near Testers): list, add, edit, regenerate key, and each oven's runs.
   Oven types under the Settings hub, as Test Module Types are.
-- **Reflow profiles**: list; detail with the current version's target curve (Chart.js), points
-  table and window; version list; draft editing as for Test Suites; and the named oven-settings
-  sets, each with its SVs drawn in the oven type's layout and its version list (with source and
+- **Reflow profiles**: list; one form for the paste and its target curve; detail with the curve
+  (Chart.js and table) and the named oven-settings sets, with draft editing as for Test Suites, each with its SVs drawn in the oven type's layout and its version list (with source and
   creator).
 - **Runs**: list (filter by oven, profile, end reason); detail with the zone and probe chart from
-  the CSV, the facts, and the probe passes against the window.
+  the CSV, the facts, and the probe passes against the target curve.
 
 ### Other work
 
@@ -260,24 +218,52 @@ endpoints, for testing.
 ### Order of work
 
 1. register#168: models, admin, migrations; an `OvenType` row for the R350 with its layout.
-2. register#169: staff pages for ovens, oven types, profiles (versions, points, window) and settings (SV grid).
+2. register#169: staff pages for ovens, oven types, profiles (versions, curve) and settings (SV grid).
 3. register#170: `AuthByUserOrOvenApiKey`; `auth/verify` change; `reflow/oven/`, `reflow/settings/` (GET).
    This is enough for the oven to log in and sync profiles.
 4. register#171: settings upload, run upload, passes upload.
 5. register#172: run pages.
+
+### The paste profile is simpler (2026-12-17, after step 5)
+
+The plan had a process window (14 limits from the paste datasheet) beside a target curve of any
+number of points. Jon found it too complex: what we want is target temperatures at target times.
+
+- **The target curve is four phases**, Heat, Soak, Spike and Cool, each with a temperature and the
+  time when the board reaches it, from a start at 25 °C. They are fields of `ReflowProfile`.
+- **A paste profile has no versions.** It is one form, with the paste and its curve. The curve comes
+  from a datasheet and almost never changes, so drafts and versions were only extra steps. The cost:
+  after an edit, old probe passes are compared with the new curve. `ReflowProfileVersion` and
+  `ReflowProfilePoint` are gone, and a run points to the `profile`.
+- **There is no window.** `targets()` works out from the curve what a probe pass should measure, and
+  the run page shows the difference. There are no Low/High marks, and `in_window` and `checks` are
+  gone from `ProbePass` and the API. The datasheet limits can go in the profile's notes.
+- **The run page draws each pass over the curve**, lined up at 40 °C, because the probe waits on the
+  belt for an unknown time before it enters the oven.
+- **Migrations `0004` and `0005`** convert old curves (the last point of each phase, then the current
+  version) and cannot be reversed. A profile without a curve gets the one for AIM M8 SAC305.
+- **If the marks are missed:** add optional limits for the peak and the time above liquidus only.
+
+### Decided while building step 5 (register#172, 2026-12-17)
+
+- **Run chart:** the zones are thin grey lines and the probe is blue, because 12 colours can't be told
+  apart. One zone can be highlighted. Times are minutes from heat-on.
+- **Chart data comes from the CSV each time the page opens** (`reflow/runlog.py`). Nothing from it is
+  stored in the database. A zone line has at most 600 points; the probe line has all of them, so a
+  peak is never lost. If the log can't be read, the rest of the page still works.
 
 ### Decided while building step 4 (register#171, 2026-12-16)
 
 - **The settings upload is repeat-safe too.** Without this, a lost answer would make the retry a
   `409`, and the oven would then save a second copy as a new set. A version of the same set from the
   same oven, with the same `based_on` and the same values, is a repeat and gets `200`.
-- **`ReflowRun.profile_version` (new field):** a run of an unsaved draft has no settings version, so
-  without it nothing says which window its probe passes belong to, or which profile it ran.
+- **`ReflowRun.profile_version` (new field, now `profile`):** a run of an unsaved draft has no settings version, so
+  without it nothing says which curve its probe passes belong to, or which profile it ran.
 - **`OvenSettingsVersion.operator_email` (new field):** the creator of an uploaded version is the
   oven (a version has only one creator), and this is the person.
 - **`settings_snapshot` has a fixed form** (`SnapshotSchema`): name, draft, SVs and belt at heat-on,
   and the revisions with their time in the log. register#172 can rely on it.
-- **A run is not refused because its settings or profile version was deleted in Register.** It is
+- **A run is not refused because its settings or profile was deleted in Register.** It is
   stored without the link. A version that exists but is a draft or for another type is `400`.
 - **Passes:** the same start and end is the same pass. `order` is by time for the passes sent with a
   run, then in order of arrival.
@@ -298,9 +284,6 @@ endpoints, for testing.
 
 - **Lowest belt speed:** 1 Hz for the R350. The plan gave no value, and OpenTorch's supervisor has
   only an upper limit (15 Hz). It is a sanity check, and can be changed in the admin.
-- **The target curve is checked as a whole when a draft is saved** (`save_version()`), not point by
-  point, because an edit of several points passes through states that are wrong one by one. A curve
-  needs at least two points.
 - **A settings version must use a version of its own paste profile.** The plan did not say so.
 - **The database allows one draft per parent** (a partial unique constraint). `TestSuite` leaves
   this to its views.

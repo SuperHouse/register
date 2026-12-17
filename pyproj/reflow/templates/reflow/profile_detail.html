@@ -9,71 +9,38 @@
 {% endblock h1 %}
 
 {% block content %}
-    <div class="card mb-3">
+    <div class="card mb-4">
         <div class="card-body">
-            <div class="d-flex flex-wrap justify-content-between gap-2">
+            <div class="d-flex flex-wrap justify-content-between gap-2 mb-3">
                 <div>
                     <strong>Paste:</strong> {{ profile.paste }}<br>
                     <strong>Alloy:</strong> {{ profile.alloy }}, liquidus {{ profile.liquidus_c }} &deg;C
                 </div>
                 <div class="d-flex gap-2 align-self-start">
-                    <a href="{% url 'reflow:profile_edit' profile.pk %}" class="btn btn-sm btn-outline-secondary">Edit Details</a>
+                    <a href="{% url 'reflow:profile_edit' profile.pk %}" class="btn btn-sm btn-outline-secondary">Edit</a>
                     <a href="{% url 'reflow:profile_delete' profile.pk %}" class="btn btn-sm btn-outline-danger">Delete</a>
                 </div>
             </div>
-            {% if profile.notes %}<div class="mt-2">{{ profile.notes|linebreaksbr }}</div>{% endif %}
-        </div>
-    </div>
-
-    <div class="card mb-4">
-        <div class="card-body">
-            <div class="d-flex flex-wrap justify-content-between gap-2 mb-3">
-                <h5 class="card-title mb-0">
-                    Target Curve{% if version %} v{{ version.version }} {% include "reflow/partial-version-badge.html" %}{% endif %}
-                </h5>
-                <div class="d-flex flex-wrap gap-2">
-                    <a href="{% url 'reflow:profile_draft_edit' profile.pk %}" class="btn btn-sm btn-outline-secondary">{% if version %}Edit{% else %}Enter{% endif %} Curve and Window</a>
-                    {% if version.is_draft %}
-                        {% if not problems %}<a href="{% url 'reflow:profile_draft_save' profile.pk %}" class="btn btn-sm btn-primary">Save as New Version</a>{% endif %}
-                        <a href="{% url 'reflow:profile_draft_discard' profile.pk %}" class="btn btn-sm btn-outline-danger">Discard Draft</a>
-                    {% endif %}
-                </div>
-            </div>
-            {% if problems %}
-                <div class="alert alert-warning">This draft cannot be saved as a version yet: {% for p in problems %}{{ p }} {% endfor %}</div>
-            {% endif %}
-            {% if version %}
-                {% if version.notes %}<p>{{ version.notes|linebreaksbr }}</p>{% endif %}
-                <div class="mb-3" style="height: 320px;"><canvas id="curve-chart" role="img" aria-label="Target curve. The points are in the table below."></canvas></div>
-                {{ curve|json_script:"curve-data" }}
-                {% include "reflow/partial-window.html" %}
-                {% if versions|length > 1 %}
-                    <details>
-                        <summary>Version history ({{ versions|length }})</summary>
-                        <table class="table table-sm table-striped align-middle mt-2 mb-0">
-                            <thead><tr><th>Version</th><th>Created</th><th>Notes</th><th></th></tr></thead>
-                            <tbody>
-                                {% for version in versions %}
-                                    <tr>
-                                        <td><a href="{% url 'reflow:profile_version_detail' profile.pk version.version %}">v{{ version.version }}</a></td>
-                                        <td class="text-nowrap">{{ version.created_dt|date:"j-M-Y H:i" }}</td>
-                                        <td>{{ version.notes }}</td>
-                                        <td>{% include "reflow/partial-version-badge.html" %}</td>
-                                    </tr>
-                                {% endfor %}
-                            </tbody>
-                        </table>
-                    </details>
-                {% endif %}
-            {% else %}
-                <p class="mb-0"><i>There is no target curve yet.</i></p>
-            {% endif %}
+            {% if profile.notes %}<p>{{ profile.notes|linebreaksbr }}</p>{% endif %}
+            <div class="mb-3" style="height: 320px;"><canvas id="curve-chart" role="img" aria-label="Target curve. The values are in the table below."></canvas></div>
+            {{ curve|json_script:"curve-data" }}
+            <table class="table table-sm" style="max-width: 30rem;">
+                <thead><tr><th></th><th class="text-end">Temperature (&deg;C)</th><th class="text-end">Time (s)</th></tr></thead>
+                <tbody>
+                    {% for point in profile.points %}
+                        <tr><td>{{ point.phase|title }}</td><td class="text-end">{{ point.temp_c }}</td><td class="text-end">{{ point.time_s }}</td></tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+            {% with targets=profile.targets %}
+                <p>Time above liquidus ({{ profile.liquidus_c }} &deg;C): {% if targets.tal_s is None %}never reached{% else %}{{ targets.tal_s }} s{% endif %}.{% if targets.t40_to_peak_s is not None %} 40 &deg;C to peak: {{ targets.t40_to_peak_s }} s.{% endif %}</p>
+            {% endwith %}
         </div>
     </div>
 
     <div class="d-flex flex-wrap justify-content-between gap-2 mb-2" id="oven-settings">
         <h4 class="mb-0">Oven Settings</h4>
-        {% if current %}<a href="{% url 'reflow:settings_add' profile.pk %}" class="btn btn-sm btn-primary">Add Oven Settings</a>{% endif %}
+        <a href="{% url 'reflow:settings_add' profile.pk %}" class="btn btn-sm btn-primary">Add Oven Settings</a>
     </div>
     {% for item in sets %}
         {% with s=item.settings version=item.latest current=item.current %}
@@ -100,13 +67,12 @@
                         {% include "reflow/partial-zones.html" with grid=version.zone_grid %}
                         <p class="mt-3 mb-2">
                             <strong>Belt:</strong> {{ version.belt_hz|floatformat:2 }} Hz.
-                            <strong>Made for:</strong> target curve v{{ version.profile_version.version }}.
                         </p>
                         <details>
                             <summary>Version history ({{ item.versions|length }})</summary>
                             <div class="overflow-x-auto">
                                 <table class="table table-sm table-striped align-middle mt-2 mb-0">
-                                    <thead><tr><th>Version</th><th>Created</th><th>Made in</th><th>By</th><th>Target Curve</th><th>Notes</th><th></th></tr></thead>
+                                    <thead><tr><th>Version</th><th>Created</th><th>Made in</th><th>By</th><th>Notes</th><th></th></tr></thead>
                                     <tbody>
                                         {% for version in item.versions %}
                                             <tr>
@@ -114,7 +80,6 @@
                                                 <td class="text-nowrap">{{ version.created_dt|date:"j-M-Y H:i" }}</td>
                                                 <td>{{ version.get_source_display }}</td>
                                                 <td>{{ version.creator|default:"" }}</td>
-                                                <td>v{{ version.profile_version.version }}</td>
                                                 <td>{{ version.notes }}</td>
                                                 <td>{% include "reflow/partial-version-badge.html" %}</td>
                                             </tr>
@@ -130,10 +95,10 @@
             </div>
         {% endwith %}
     {% empty %}
-        <p class="text-body-secondary">
-            {% if current %}There are no oven settings for this profile yet.{% else %}Save a version of the target curve first. Oven settings are made for a saved curve.{% endif %}
-        </p>
+        <p class="text-body-secondary">There are no oven settings for this profile yet.</p>
     {% endfor %}
+
+    <a href="{% url 'reflow:profile_list' %}" class="btn btn-secondary">Back to Reflow Profiles</a>
 {% endblock content %}
 
 {% block extra_js %}

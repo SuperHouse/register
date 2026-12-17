@@ -1,0 +1,46 @@
+{% extends "device/base-with-sidebar.html" %}
+
+{% block title %}
+    {{ title }} - {{ brand_name }} Device Register
+{% endblock title %}
+
+{% block h1 %}
+    {{ title }}
+{% endblock h1 %}
+
+{% block content %}
+    <div class="card" style="max-width: 40rem;">
+        <div class="card-body">
+            <form method="post">
+                {% csrf_token %}
+                {% if form.non_field_errors %}<div class="alert alert-danger">{{ form.non_field_errors }}</div>{% endif %}
+                {% include "reflow/partial-fields.html" with form=form.details %}
+                <h6>Target curve</h6>
+                <p class="form-text">
+                    The temperature of the board at the end of each phase, and when it gets there. Times count from the start of the curve, at {{ start_c }} &deg;C.
+                </p>
+                <table class="table align-middle">
+                    <thead><tr><th></th><th>Temperature (&deg;C)</th><th>Time (s)</th></tr></thead>
+                    <tbody>
+                        {% for name, temperature, time in form.curve_rows %}
+                            <tr>
+                                <th>{{ name }}</th>
+                                <td>{{ temperature }}{% if temperature.errors %}<div class="text-danger small">{{ temperature.errors }}</div>{% endif %}</td>
+                                <td>{{ time }}{% if time.errors %}<div class="text-danger small">{{ time.errors }}</div>{% endif %}</td>
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+                <div class="mb-3">
+                    <label for="{{ form.notes.id_for_label }}" class="form-label">{{ form.notes.label }}</label>
+                    {{ form.notes }}
+                    <div class="form-text">{{ form.notes.help_text }}</div>
+                </div>
+                <div class="d-flex gap-2">
+                    <button type="submit" class="btn btn-primary">{{ submit }}</button>
+                    <a href="{{ back }}" class="btn btn-secondary">Cancel</a>
+                </div>
+            </form>
+        </div>
+    </div>
+{% endblock content %}

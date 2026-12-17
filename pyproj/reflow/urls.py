@@ -13,6 +13,9 @@ urlpatterns = [
     path('reflow/ovens/<int:oven_id>/regenerate-key/', views.oven_regenerate_key, name='oven_regenerate_key'),
     path('reflow/ovens/<int:oven_id>/delete/', views.oven_delete, name='oven_delete'),
 
+    path('reflow/runs/', views.run_list, name='run_list'),
+    path('reflow/runs/<int:run_id>/', views.run_detail, name='run_detail'),
+
     path('settings/oven-types/', views.oven_type_list, name='oven_type_list'),
     path('settings/oven-types/add/', views.oven_type_add, name='oven_type_add'),
     path('settings/oven-types/<int:oven_type_id>/', views.oven_type_edit, name='oven_type_edit'),
@@ -23,10 +26,6 @@ urlpatterns = [
     path('reflow/profiles/<int:profile_id>/', views.profile_detail, name='profile_detail'),
     path('reflow/profiles/<int:profile_id>/edit/', views.profile_edit, name='profile_edit'),
     path('reflow/profiles/<int:profile_id>/delete/', views.profile_delete, name='profile_delete'),
-    path('reflow/profiles/<int:profile_id>/draft/', views.profile_draft_edit, name='profile_draft_edit'),
-    path('reflow/profiles/<int:profile_id>/draft/save/', views.profile_draft_save, name='profile_draft_save'),
-    path('reflow/profiles/<int:profile_id>/draft/discard/', views.profile_draft_discard, name='profile_draft_discard'),
-    path('reflow/profiles/<int:profile_id>/versions/<int:version>/', views.profile_version_detail, name='profile_version_detail'),
 
     path('reflow/profiles/<int:profile_id>/settings/add/', views.settings_add, name='settings_add'),
     path('reflow/settings/<int:settings_id>/rename/', views.settings_rename, name='settings_rename'),

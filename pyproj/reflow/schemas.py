@@ -35,6 +35,13 @@ class OvenSchema(Schema):
     oven_type: OvenTypeSchema
 
 
+class PointSchema(Schema):
+    """`phase` ends at this point. START is the first point, at 0 s."""
+    phase: Literal['START', 'HEAT', 'SOAK', 'SPIKE', 'COOL']
+    time_s: int
+    temp_c: int
+
+
 class ProfileSchema(Schema):
     id: int
     name: str
@@ -42,45 +49,7 @@ class ProfileSchema(Schema):
     alloy: str
     liquidus_c: int
     notes: str
-
-
-class WindowSchema(Schema):
-    """ReflowProfileVersion.WINDOW_FIELDS. The soak values are all null for a profile without
-    a soak."""
-    ramp_avg_min: float
-    ramp_avg_max: float
-    ramp_max: float
-    soak_min_c: int | None
-    soak_max_c: int | None
-    soak_min_s: int | None
-    soak_max_s: int | None
-    tal_min_s: int
-    tal_max_s: int
-    peak_min_c: int
-    peak_max_c: int
-    t40_to_peak_min_s: int
-    t40_to_peak_max_s: int
-    cool_max: float
-
-
-class PointSchema(Schema):
-    phase: Literal['HEAT', 'SOAK', 'SPIKE', 'COOL']
-    time_s: int
-    temp_c: int
-
-
-class ProfileVersionSchema(Schema):
-    id: int
-    version: int
-    created_dt: datetime
-    notes: str
-    profile: ProfileSchema
-    window: WindowSchema
     points: list[PointSchema]
-
-    @staticmethod
-    def resolve_window(obj):
-        return {field: getattr(obj, field) for field in obj.WINDOW_FIELDS}
 
 
 class SettingsVersionSchema(Schema):
@@ -99,11 +68,15 @@ class SettingsVersionSchema(Schema):
     based_on_id: int | None
     zone_svs: list[int]
     belt_hz: float
-    profile_version: ProfileVersionSchema
+    profile: ProfileSchema
 
     @staticmethod
     def resolve_name(obj):
         return obj.settings.name
+
+    @staticmethod
+    def resolve_profile(obj):
+        return obj.settings.profile
 
     @staticmethod
     def resolve_oven_type_id(obj):
@@ -120,11 +93,11 @@ class SettingsVersionSchema(Schema):
 
 class SettingsUploadSchema(Schema):
     """A settings version saved on an oven: the next version of the set `settings_id`, or the
-    first version of a new set called `name`."""
+    first version of a new set called `name`, for the profile `profile_id`."""
     settings_id: int | None = None
     name: str | None = None
     based_on_id: int | None = None
-    profile_version_id: int
+    profile_id: int | None = None
     zone_svs: list[int]
     belt_hz: Decimal
     notes: str = ''
@@ -161,8 +134,6 @@ class PassUploadSchema(Schema):
     peak_c: FiniteFloat | None = None
     t40_to_peak_s: FiniteFloat | None = None
     cool_max: FiniteFloat | None = None
-    in_window: int
-    checks: int
 
     def rounded(self):
         """The values as ProbePass stores them."""
@@ -177,7 +148,7 @@ class PassUploadSchema(Schema):
 class RunUploadSchema(Schema):
     run_uuid: UUID
     settings_version_id: int | None = None
-    profile_version_id: int | None = None   # for a draft; otherwise the settings version has it
+    profile_id: int | None = None   # for a draft; otherwise the settings version has it
     settings_snapshot: SnapshotSchema
     operator_email: str = ''
     started_from: str
@@ -203,6 +174,6 @@ class RunSchema(Schema):
     id: int
     run_uuid: UUID
     settings_version_id: int | None
-    profile_version_id: int | None
+    profile_id: int | None
     uploaded_dt: datetime
     passes: list[PassSchema]

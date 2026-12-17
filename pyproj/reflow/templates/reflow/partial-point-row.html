@@ -1,9 +1,0 @@
-<tr>
-    <td>{{ form.phase }}{{ form.phase.errors }}</td>
-    <td>{{ form.time_s }}{% if form.time_s.errors %}<div class="text-danger small">{{ form.time_s.errors }}</div>{% endif %}</td>
-    <td>{{ form.temp_c }}{% if form.temp_c.errors %}<div class="text-danger small">{{ form.temp_c.errors }}</div>{% endif %}</td>
-    <td>
-        <span class="d-none">{{ form.DELETE }}</span>
-        <button type="button" class="btn btn-sm btn-outline-danger" data-remove-point title="Remove"><i class="cil-trash"></i></button>
-    </td>
-</tr>

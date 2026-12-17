@@ -1,0 +1,8 @@
+{# The latest runs of an oven or a settings version (views._runs_card). #}
+<div class="card mt-3">
+    <div class="card-body overflow-x-auto">
+        <h5 class="card-title">Runs</h5>
+        {% include "reflow/partial-runs.html" %}
+        {% if run_count > runs|length %}<a href="{% url 'reflow:run_list' %}?{{ runs_query }}">Show all {{ run_count }} runs</a>{% endif %}
+    </div>
+</div>

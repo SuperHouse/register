@@ -20,7 +20,7 @@
                 <div class="form-text mb-3">0 = zone off. Highest {{ oven_settings.oven_type.sv_max }} &deg;C.</div>
                 <div class="row">
                     {% for field in form.visible_fields %}
-                        {% if field.name == 'belt_hz' or field.name == 'profile_version' %}
+                        {% if field.name == 'belt_hz' %}
                             <div class="col-12 col-md-4 mb-3">
                                 <label for="{{ field.id_for_label }}" class="form-label">{{ field.label|capfirst }}</label>
                                 {{ field }}

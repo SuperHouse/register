@@ -1,0 +1,173 @@
+{% extends "device/base-with-sidebar.html" %}
+
+{% block title %}
+    Reflow Run - {{ brand_name }} Device Register
+{% endblock title %}
+
+{% block h1 %}
+    Reflow Run, {{ run.heat_on_dt|date:"j-M-Y H:i" }}
+{% endblock h1 %}
+
+{% block content %}
+    <div class="card mb-3">
+        <div class="card-body">
+            {% if run.end_reason != 'STOPPED' %}
+                <div class="alert {% if run.end_reason == 'FAULT' %}alert-danger{% else %}alert-warning{% endif %}">
+                    <strong>{{ run.get_end_reason_display }}.</strong> {{ run.fault_reason }}
+                </div>
+            {% endif %}
+            <div class="row">
+                <div class="col-12 col-md-6">
+                    <table class="table table-sm mb-0">
+                        <tbody>
+                            <tr><th>Oven</th><td><a href="{% url 'reflow:oven_edit' run.oven_id %}">{{ run.oven.name }}</a></td></tr>
+                            <tr><th>Profile</th><td>{% if run.profile %}<a href="{% url 'reflow:profile_detail' run.profile_id %}">{{ run.profile.name }}</a>{% else %}&mdash;{% endif %}</td></tr>
+                            <tr><th>Settings</th><td>{% include "reflow/partial-run-settings.html" %}</td></tr>
+                            <tr><th>Operator</th><td>{{ run.operator_email|default:"&mdash;" }}</td></tr>
+                            <tr><th>Started from</th><td>{{ run.get_started_from_display }}</td></tr>
+                            <tr><th>Log</th><td><a href="{{ run.log_file.url }}">Download CSV</a></td></tr>
+                        </tbody>
+                    </table>
+                </div>
+                <div class="col-12 col-md-6">
+                    <table class="table table-sm mb-0">
+                        <tbody>
+                            <tr><th>Heat on</th><td>{{ run.heat_on_dt|date:"j-M-Y H:i:s" }}</td></tr>
+                            <tr><th>Ready</th><td>{% if run.ready_dt %}{{ run.ready_dt|date:"H:i:s" }}, after {{ run.ready_min }} min{% else %}Never{% endif %}</td></tr>
+                            <tr><th>Heat off</th><td>{{ run.heat_off_dt|date:"H:i:s" }}, after {{ run.heating_min }} min</td></tr>
+                            <tr><th>Ended by</th><td>{% include "reflow/partial-end-reason.html" %}</td></tr>
+                            <tr><th>Bus misses</th><td>{{ run.bus_misses }}</td></tr>
+                            <tr><th>Uploaded</th><td>{{ run.uploaded_dt|date:"j-M-Y H:i" }}</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="card mb-3">
+        <div class="card-body">
+            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+                <h5 class="card-title mb-0">Temperatures</h5>
+                {% if chart %}
+                    <div class="d-flex flex-wrap align-items-center gap-3 small">
+                        {% if chart.probe %}<span><span class="run-key" style="background-color: #2a78d6;"></span>Probe T1</span>{% endif %}
+                        <span><span class="run-key" style="background-color: #a9a8a1;"></span>Zones</span>
+                        <label class="d-flex align-items-center text-nowrap"><span class="run-key" style="background-color: #eb6834;"></span>Highlight
+                            <select id="run-zone" class="form-select form-select-sm ms-2">
+                                <option value="">None</option>
+                                {% for name in zone_names %}<option>{{ name }}</option>{% endfor %}
+                            </select>
+                        </label>
+                    </div>
+                {% endif %}
+            </div>
+            {% if chart %}
+                <div style="height: 420px;"><canvas id="run-chart" role="img" aria-label="Zone and probe temperatures during the run. All readings are in the CSV log."></canvas></div>
+                {{ chart|json_script:"run-data" }}
+            {% else %}
+                <p class="mb-0"><i>The log of this run cannot be read.</i></p>
+            {% endif %}
+        </div>
+    </div>
+
+    <div class="card mb-3">
+        <div class="card-body overflow-x-auto">
+            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+                <h5 class="card-title mb-0">Probe Passes</h5>
+                {% if pass_chart %}
+                    <div class="d-flex flex-wrap align-items-center gap-3 small">
+                        <span><span class="run-key run-key-dashed"></span>Target</span>
+                        {% if pass_chart.passes|length > 1 %}
+                            <span><span class="run-key" style="background-color: #a9a8a1;"></span>Other passes</span>
+                            <label class="d-flex align-items-center text-nowrap"><span class="run-key" style="background-color: #2a78d6;"></span>Show
+                                <select id="run-pass" class="form-select form-select-sm ms-2">
+                                    {% for p in pass_chart.passes %}<option{% if forloop.last %} selected{% endif %}>{{ p.text }}</option>{% endfor %}
+                                </select>
+                            </label>
+                        {% else %}
+                            <span><span class="run-key" style="background-color: #2a78d6;"></span>{{ pass_chart.passes.0.text }}</span>
+                        {% endif %}
+                    </div>
+                {% endif %}
+            </div>
+            {% if pass_chart %}
+                <div class="mb-3" style="height: 360px;"><canvas id="pass-chart" role="img" aria-label="Each probe pass against the target curve. The measures are in the table below."></canvas></div>
+                {{ pass_chart|json_script:"pass-data" }}
+            {% endif %}
+            {% if passes %}
+                <table class="table align-middle mb-0">
+                    <thead>
+                        <tr>
+                            <th></th>
+                            <th class="text-end">Target</th>
+                            {% for p in passes %}
+                                <th class="text-end">Pass {{ p.number }}<div class="fw-normal small text-body-secondary">at {{ p.from_min|floatformat:0 }} min{% if p.revision %}, rev {{ p.revision }}{% endif %}</div></th>
+                            {% endfor %}
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for row in pass_table %}
+                            <tr>
+                                <td>{{ row.label }} ({{ row.unit }})</td>
+                                <td class="text-end text-nowrap">{% if row.target is None %}&mdash;{% else %}{{ row.target|floatformat:"-2" }}{% endif %}</td>
+                                {% for value, difference in row.cells %}
+                                    <td class="text-end text-nowrap">
+                                        {% if value is None %}&mdash;{% else %}{{ value|floatformat:"-2" }}{% endif %}
+                                        {% if difference is not None %}<span class="d-inline-block text-body-secondary" style="min-width: 3.5rem;">{% if difference > 0 %}+{% endif %}{{ difference|floatformat:"-2" }}</span>{% endif %}
+                                    </td>
+                                {% endfor %}
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            {% else %}
+                <p class="mb-0"><i>No probe passes were saved.</i></p>
+            {% endif %}
+        </div>
+    </div>
+
+    <div class="card mb-3">
+        <div class="card-body">
+            <h5 class="card-title">Settings as Run</h5>
+            {% with grid=run.zone_grid %}
+                {% if grid %}{% include "reflow/partial-zones.html" %}{% else %}<p>Zones 1 to {{ run.settings_snapshot.zone_svs|length }}: {{ run.settings_snapshot.zone_svs|join:", " }} &deg;C</p>{% endif %}
+            {% endwith %}
+            <p class="mt-3 mb-0"><strong>Belt:</strong> {{ run.settings_snapshot.belt_hz|floatformat:2 }} Hz.{% if revisions %} These are the settings at heat-on.{% endif %}</p>
+            {% if revisions %}
+                <div class="overflow-x-auto">
+                    <table class="table table-sm mt-3 mb-0">
+                        <thead><tr><th>Revision</th><th class="text-end">At</th><th class="text-end">Belt</th><th>Setpoints, zone 1 first (&deg;C)</th></tr></thead>
+                        <tbody>
+                            {% for r in revisions %}
+                                <tr><td>Rev {{ r.revision }}</td><td class="text-end text-nowrap">{{ r.from_min|floatformat:1 }} min</td><td class="text-end text-nowrap">{{ r.belt_hz|floatformat:2 }} Hz</td><td>{{ r.zone_svs|join:", " }}</td></tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            {% endif %}
+        </div>
+    </div>
+
+    {% if events %}
+        <div class="card mb-3">
+            <div class="card-body">
+                <details>
+                    <summary>Events in the log ({{ events|length }})</summary>
+                    <table class="table table-sm mt-2 mb-0">
+                        <thead><tr><th class="text-end" style="width: 8rem;">Minutes from Heat On</th><th>Event</th></tr></thead>
+                        <tbody>{% for at, text in events %}<tr><td class="text-end">{{ at|floatformat:1 }}</td><td class="text-break">{{ text }}</td></tr>{% endfor %}</tbody>
+                    </table>
+                </details>
+            </div>
+        </div>
+    {% endif %}
+
+    <a href="{% url 'reflow:run_list' %}" class="btn btn-secondary">Back to Reflow Runs</a>
+{% endblock content %}
+
+{% block extra_js %}
+    {{ block.super }}
+    {% if chart %}{% include "reflow/partial-run-chart-js.html" %}{% endif %}
+    {% if pass_chart %}{% include "reflow/partial-pass-chart-js.html" %}{% endif %}
+{% endblock extra_js %}

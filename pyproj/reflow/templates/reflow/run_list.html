@@ -1,0 +1,42 @@
+{% extends "device/base-with-sidebar.html" %}
+
+{% block title %}
+    Reflow Runs - {{ brand_name }} Device Register
+{% endblock title %}
+
+{% block h1 %}
+    Reflow Runs
+{% endblock h1 %}
+
+{% block content %}
+    <p class="text-body-secondary">Runs that the ovens uploaded, newest first.</p>
+
+    <div class="card">
+        <div class="card-body overflow-x-auto">
+            <form method="get" class="row g-2 align-items-end mb-3">
+                {% for field in form.visible_fields %}
+                    <div class="col-12 col-md-3">
+                        <label for="{{ field.id_for_label }}" class="form-label">{{ field.label }}</label>
+                        {{ field }}
+                    </div>
+                {% endfor %}
+                {% if settings_version %}{{ form.settings_version }}{% endif %}
+                <div class="col-auto">
+                    <button type="submit" class="btn btn-primary">Filter</button>
+                    {% if query %}<a href="{% url 'reflow:run_list' %}" class="btn btn-secondary">Clear</a>{% endif %}
+                </div>
+            </form>
+            {% if settings_version %}<p>Only runs with <strong>{{ settings_version }}</strong>.</p>{% endif %}
+            {% include "reflow/partial-runs.html" with runs=page_obj %}
+            {% if page_obj.has_other_pages %}
+                <nav aria-label="Pages">
+                    <ul class="pagination justify-content-center mb-0">
+                        {% if page_obj.has_previous %}<li class="page-item"><a class="page-link" href="?{% if query %}{{ query }}&amp;{% endif %}page={{ page_obj.previous_page_number }}">Newer</a></li>{% endif %}
+                        <li class="page-item disabled"><span class="page-link">Page {{ page_obj.number }} of {{ page_obj.paginator.num_pages }}</span></li>
+                        {% if page_obj.has_next %}<li class="page-item"><a class="page-link" href="?{% if query %}{{ query }}&amp;{% endif %}page={{ page_obj.next_page_number }}">Older</a></li>{% endif %}
+                    </ul>
+                </nav>
+            {% endif %}
+        </div>
+    </div>
+{% endblock content %}

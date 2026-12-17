@@ -2,9 +2,8 @@
 
 A reflow profile has two parts:
 
-- The **target curve** and the **process window**: the board temperature over time that a solder
-  paste needs, and the limits for it. Both come from the paste datasheet. They are the same for
-  every oven.
+- The **target curve**: the board temperature over time that a solder paste needs. It comes from the
+  paste datasheet, and is the same for every oven.
 - The **oven settings**: the zone setpoints and the belt speed that give that curve on one type of
   oven. You find them with test runs and a temperature probe. They do not carry over to another
   type of oven.
@@ -16,38 +15,21 @@ Only staff users can see or edit reflow profiles.
 ## Adding a profile
 
 1. Click **Reflow Profiles** in the sidebar, then click **Add Profile**.
-2. Enter the name, the paste, the alloy and the liquidus temperature (217 °C for SAC305). Click
-   **Add Profile**.
-3. Enter the points of the target curve. The first point is at 0 s. Each other point ends a phase:
-   Heat, Soak, Spike or Cool. Click **Add Point** for another row. The order of the rows does not
-   matter.
-4. Enter the process window. Leave the four soak values empty if the profile has no soak.
-5. Click **Save Draft**.
-6. On the profile page, check the curve. Then click **Save as New Version**.
+2. Enter the name, the paste, the alloy and the liquidus temperature (217 °C for SAC305).
+3. Enter a temperature and a time for each phase of the target curve: **Heat**, **Soak**, **Spike**
+   and **Cool**. The temperature is that of the board at the end of the phase. The time is when the
+   board gets there, in seconds from the start of the curve. The curve starts at 25 °C.
+4. Click **Add Profile**.
 
-If the curve is not complete, the profile page says what is missing. You can keep an incomplete
-draft, but you cannot save it as a version.
+Each time must be later than the one before it, and the spike must be the highest temperature.
 
-## Draft and saved versions
+The profile page shows the curve, and the time above liquidus and the time from 40 °C to the peak that
+it gives. Compare them with the paste datasheet.
 
-The target curve and each set of oven settings have their own versions. A version is either a
-**draft** or a **saved** version, as for [Test Suites](test-suites.md#draft-and-saved-versions).
+To change a profile, click **Edit**. The Register keeps no old versions of a profile. Runs that are
+already in the Register are then compared with the changed curve.
 
-- A saved version never changes. The latest saved version has the **Current** badge.
-- When you change a saved version, the Register makes a new draft, one version number higher.
-- **Save as New Version** makes the draft the current version. You can add a note about what
-  changed.
-- **Discard Draft** deletes the draft. You cannot undo this.
-
-Open **Version history** to see the old versions. For oven settings, the list also shows if a version
-was made in the Register or on an oven, and by whom.
-
-The name, paste, alloy, liquidus and notes of a profile have no versions. Change them with
-**Edit Details**.
-
-## Oven settings
-
-Save a version of the target curve first. Oven settings are always made for a saved curve.
+## Adding oven settings
 
 1. On the profile page, click **Add Oven Settings**.
 2. Enter a name, such as "Trial 1", and choose the type of oven.
@@ -59,9 +41,19 @@ Save a version of the target curve first. Oven settings are always made for a sa
 A profile can have more than one set of settings for the same type of oven. Keep a set that is
 known to be good, and tune another one.
 
-**Target curve** shows which version of the curve the settings were made for. It does not change when
-the curve gets a new version. Choose the new version in **Edit Setpoints** after you check that the
-settings are right for it.
+### Draft and saved versions
+
+Oven settings have versions, because you tune them. A version is either a **draft** or a **saved**
+version, as for [Test Suites](test-suites.md#draft-and-saved-versions).
+
+- A saved version never changes. The latest saved version has the **Current** badge.
+- When you change a saved version, the Register makes a new draft, one version number higher.
+- **Save as New Version** makes the draft the current version. You can add a note about what
+  changed.
+- **Discard Draft** deletes the draft. You cannot undo this.
+
+Open **Version history** to see the old versions, if each one was made in the Register or on an oven,
+and by whom.
 
 ## Ovens
 
@@ -72,7 +64,8 @@ old key stops working immediately.
 
 An oven uses its key to check operator logins, to get the saved settings for its type, and to upload
 its runs and the settings that were saved on it. If the Register has a newer version or a draft of the
-same settings, the settings from the oven become a new set. Nothing is overwritten. See the
+same settings, the settings from the oven become a new set. Nothing is overwritten. See
+[Reflow Runs](reflow-runs.md) and the
 [API Reference](../api/reference.md#reflow-ovens).
 
 ## Oven types

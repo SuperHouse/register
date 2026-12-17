@@ -38,7 +38,7 @@ register/
 ├── BATCH_STATUS_PLAN.md       # Planning doc: a real Batch.status field (Draft/Ready/In Progress/Complete/On Hold/Cancelled) — parked
 ├── DEVICE_GENERATION_PLAN.md  # Planning doc: in-app Device/serial-number generation, replacing spreadsheet import — parked
 ├── VANITY_DOMAINS_PLAN.md     # Planning doc: register#149 vanity-hostname server check, register#150 per-host branding, register#151 favicons/Testomatic default (all done)
-├── REFLOW_PLAN.md            # Planning doc: reflow ovens as Register satellites (OpenTorch): OvenType/Oven, paste profiles, oven settings, runs, API — register#168–#171 done, #172 to do
+├── REFLOW_PLAN.md            # Planning doc: reflow ovens as Register satellites (OpenTorch): OvenType/Oven, paste profiles, oven settings, runs, API — register#168–#172, all done
 ├── README.md
 └── SETUP.md            # Dev setup instructions
 ```
@@ -396,23 +396,24 @@ R&D project management (register#158 is the umbrella issue; its sub-issues #159�
 
 ### `reflow`
 
-Reflow ovens as satellite devices (the oven side is OpenTorch; plan and decisions: [REFLOW_PLAN.md](REFLOW_PLAN.md)). Built so far: register#168, the models and Django admin, register#169, the staff pages, register#170, the read API, and register#171, uploads from the oven. Run pages (#172) come next. Staff only.
+Reflow ovens as satellite devices (the oven side is OpenTorch; plan and decisions: [REFLOW_PLAN.md](REFLOW_PLAN.md)). Built so far: register#168, the models and Django admin, register#169, the staff pages, register#170, the read API, register#171, uploads from the oven, and register#172, the run pages. That is all of the plan; the oven side is next. Staff only.
 
 - **[models.py](pyproj/reflow/models.py)**:
   - `OvenType` — a model of oven: `zone_count`, `zone_layout` (JSON, one entry per zone: `zone`, `label`, `row`, `column`, `span`), `sv_max` and the belt range. `Oven` — one physical oven, with its own `api_key` / `regenerate_api_key()`, like `testing.Tester`.
-  - `ReflowProfile` → `ReflowProfileVersion` (process window) → `ReflowProfilePoint` (target curve): the paste profile, the same for every oven.
-  - `OvenSettings` (a named set per profile and oven type) → `OvenSettingsVersion` (`zone_svs`, `belt_hz`, the `profile_version` it was tuned against, `source`, `based_on`, one creator: user or oven).
+  - `ReflowProfile`: the paste and its target curve (a temperature and a time for each of four phases, `CURVE_FIELDS`), the same for every oven. One form, no versions: an edit also changes what old probe passes are compared with. `points` gives the curve as a list, and `targets()` what a probe pass should measure if the board follows it.
+  - `OvenSettings` (a named set per profile and oven type) → `OvenSettingsVersion` (`zone_svs`, `belt_hz`, `source`, `based_on`, one creator: user or oven).
   - `ReflowRun` (uploaded run, unique per oven and `run_uuid`, CSV in `log_file`, staff only by `serve_media`'s default rule) and `ProbePass`.
-- **Versioning** follows `TestSuite` (one `DRAFT`, always the highest version; `SAVED` never changes), but the mechanics are on the models instead of in views: `VersionedParent` gives `latest_version`, `draft` and `current_version` (the latest SAVED one, which an oven is given), each parent has `get_or_create_draft()` (forks the latest version; the first one needs its values), and `Version.save_version()` checks the draft and saves it. Discard = delete the draft. A partial unique constraint allows one draft per parent. Nothing stops code or the admin from editing a SAVED row: new code must go through these methods.
-- **Validation is in `clean()`**, which `save()` does not run. Forms do; anything else (the API) must call `full_clean()` or `save_version()`. `validate_points()` checks a curve as a whole, on saving a draft.
+- **Versioning** of oven settings follows `TestSuite` (one `DRAFT`, always the highest version; `SAVED` never changes), but the mechanics are on the models instead of in views: `VersionedParent` gives `latest_version`, `draft` and `current_version` (the latest SAVED one, which an oven is given), `OvenSettings` has `get_or_create_draft()` (forks the latest version; the first one needs its values), and `Version.save_version()` checks the draft and saves it. Discard = delete the draft. A partial unique constraint allows one draft per parent. Nothing stops code or the admin from editing a SAVED row: new code must go through these methods.
+- **Validation is in `clean()`**, which `save()` does not run. Forms do; anything else (the API) must call `full_clean()` or `save_version()`.
 - **[r350.py](pyproj/reflow/r350.py)** — the "Torch R350" type, created by migration `0002` and by `import_data`'s `_upgrade_legacy_records()` when an archive has no oven type (made before this app).
 - In `OvenSettingsVersion` the field `settings` hides a module-level `settings`, so `models.py` imports Django's as `django_settings`.
 - Included in `export_data`/`import_data`; `_flush_app_data()` deletes these models first, children before parents because of the `PROTECT` FKs.
-- **Pages** ([views.py](pyproj/reflow/views.py), `reflow:` URLs): Ovens and Reflow Profiles in the sidebar, Oven Types under Settings. The profile page shows the latest version's curve, window and points, and a card per `OvenSettings`. Deletes, discards, "Save as New Version" and the simple forms share `confirm_page.html` and `form_page.html`.
-- **Draft editors** (`profile_draft_edit`, `settings_draft_edit`): the form works on a scratch, unsaved version instance. A draft is made or changed only when a valid POST changes something, so opening an editor never makes a draft and a SAVED row is never touched. A draft may be incomplete; `_problems()` shows why it can't be saved yet.
+- **Pages** ([views.py](pyproj/reflow/views.py), `reflow:` URLs): Ovens and Reflow Profiles in the sidebar, Oven Types under Settings. The profile page shows the curve, and a card per `OvenSettings`. Deletes, discards, "Save as New Version" and the simple forms share `confirm_page.html` and `form_page.html`.
+- **Draft editor** (`settings_draft_edit`): the form works on a scratch, unsaved version instance. A draft is made or changed only when a valid POST changes something, so opening the editor never makes a draft and a SAVED row is never touched. A draft may be incomplete; `_problems()` shows why it can't be saved yet.
 - **`OvenType.zone_grid(values)`** + `partial-zones.html` draw anything per zone in the oven's own layout (values or form fields).
 - **API** ([api.py](pyproj/reflow/api.py), [schemas.py](pyproj/reflow/schemas.py)): `GET reflow/oven/`, `reflow/settings/` (latest SAVED version of each set) and `reflow/settings/{version_id}/`, with `AuthByUserOrOvenApiKey`. Start any new query from `_visible_versions()`: it limits an oven key to its own oven type (another type is `404`). Never return a `DRAFT`. Uploads: `POST reflow/settings/`, `reflow/runs/` (multipart: JSON in `data`, plus `log_file`) and `reflow/runs/{run_uuid}/passes/`.
 - **Every upload must stay safe to repeat** (`201` the first time, `200` with the existing row after that), because an oven retries until it gets an answer. `_calling_oven()` gives the oven that an upload belongs to: never take it from the body. Range errors are `400` from the models' `full_clean()`; wrong types are Ninja's `422`.
+- **Run pages** (`run_list`, `run_detail`): [runlog.py](pyproj/reflow/runlog.py) reads OpenTorch's CSV log when the page opens; it must follow changes to `oven/runlog.py` there. `partial-runs.html` is the run table, also on the oven and settings version pages; give it `_with_run_details(runs)`. `_pass_table()` and `_pass_chart()` compare the probe passes with the target curve.
 - Tests: `reflow/tests/test_reflow_models.py`, `test_reflow_views.py`, `test_reflow_api.py`. The API tests go through the real URLs, and one lists every route that accepts an oven key: extend it when a route is added.
 
 ### `pcba`

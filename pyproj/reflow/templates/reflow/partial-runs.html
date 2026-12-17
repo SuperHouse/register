@@ -1,0 +1,31 @@
+{# A table of `runs` (views._with_run_details). #}
+<table class="table table-striped align-middle">
+    <thead>
+        <tr class="highlight">
+            <th>Heat On</th>
+            <th>Oven</th>
+            <th>Profile</th>
+            <th>Settings</th>
+            <th class="text-end">Heating</th>
+            <th class="text-end">To Ready</th>
+            <th>Ended by</th>
+            <th class="text-end">Probe Passes</th>
+        </tr>
+    </thead>
+    <tbody>
+        {% for run in runs %}
+            <tr>
+                <td class="text-nowrap"><a href="{% url 'reflow:run_detail' run.pk %}">{{ run.heat_on_dt|date:"j-M-Y H:i" }}</a></td>
+                <td>{{ run.oven.name }}</td>
+                <td>{% if run.profile %}{{ run.profile.name }}{% else %}&mdash;{% endif %}</td>
+                <td>{% include "reflow/partial-run-settings.html" %}</td>
+                <td class="text-end text-nowrap">{{ run.heating_min }} min</td>
+                <td class="text-end text-nowrap">{% if run.ready_min is None %}&mdash;{% else %}{{ run.ready_min }} min{% endif %}</td>
+                <td>{% include "reflow/partial-end-reason.html" %}</td>
+                <td class="text-end">{{ run.pass_count }}</td>
+            </tr>
+        {% empty %}
+            <tr><td colspan="8"><i>There are no runs.</i></td></tr>
+        {% endfor %}
+    </tbody>
+</table>

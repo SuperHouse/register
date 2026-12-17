@@ -387,7 +387,7 @@ GET /api/v1/reflow/oven/
 GET /api/v1/reflow/settings/
 ```
 
-**Description:** The latest `SAVED` version of each named set of oven settings, each with its full target curve and process window. An oven gets the sets for its own type. If a set is deleted in the Register, it is no longer in the list.
+**Description:** The latest `SAVED` version of each named set of oven settings, each with its full target curve. An oven gets the sets for its own type. If a set is deleted in the Register, it is no longer in the list.
 
 **Headers:**
 - `X-API-Key`: The oven's API key, or a staff user's key (required)
@@ -436,23 +436,11 @@ GET /api/v1/reflow/settings/{version_id}/
   "based_on_id": 11,
   "zone_svs": [180, 180, 175, 175, 170, 170, 170, 170, 160, 160, 255, 265],
   "belt_hz": 5.8,
-  "profile_version": {
-    "id": 4,
-    "version": 1,
-    "created_dt": "2026-12-16T08:30:00Z",
-    "notes": "From the datasheet",
-    "profile": {
-      "id": 2, "name": "AIM M8 SAC305", "paste": "AIM M8 no-clean", "alloy": "SAC305",
-      "liquidus_c": 217, "notes": ""
-    },
-    "window": {
-      "ramp_avg_min": 1.0, "ramp_avg_max": 3.0, "ramp_max": 3.0,
-      "soak_min_c": 150, "soak_max_c": 200, "soak_min_s": 30, "soak_max_s": 90,
-      "tal_min_s": 30, "tal_max_s": 90, "peak_min_c": 230, "peak_max_c": 250,
-      "t40_to_peak_min_s": 180, "t40_to_peak_max_s": 270, "cool_max": 4.0
-    },
+  "profile": {
+    "id": 2, "name": "AIM M8 SAC305", "paste": "AIM M8 no-clean", "alloy": "SAC305",
+    "liquidus_c": 217, "notes": "",
     "points": [
-      {"phase": "HEAT", "time_s": 0, "temp_c": 25},
+      {"phase": "START", "time_s": 0, "temp_c": 25},
       {"phase": "HEAT", "time_s": 90, "temp_c": 150},
       {"phase": "SOAK", "time_s": 160, "temp_c": 200},
       {"phase": "SPIKE", "time_s": 225, "temp_c": 240},
@@ -465,9 +453,8 @@ GET /api/v1/reflow/settings/{version_id}/
 - `id` names this exact version. `settings_id` names the set, and is the same for all its versions.
 - `zone_svs` has one setpoint (°C) per zone, zone 1 first. 0 = zone off.
 - `source` is `REGISTER` or `OVEN`: where the version was made. `based_on_id` is the version that it was made from, or `null`.
-- `profile_version` is the target curve that the settings were made for. It is not always the latest version of the profile.
-- `window`: temperatures in °C, times in s, rates in °C/s. The four soak values are `null` for a profile without a soak.
-- `points`: each point ends its `phase`, and the first point is at 0 s.
+- `profile` is the paste profile with its target curve, as it is now. It has no versions.
+- `points`: the target curve, always these five points in this order. Each point is the end of its `phase`. `START` is at 0 s, and times count from there. The board goes from one point to the next in a straight line.
 
 **Response Codes:**
 - `200`: Success
@@ -487,7 +474,7 @@ POST /api/v1/reflow/settings/
 {
   "settings_id": 3,
   "based_on_id": 12,
-  "profile_version_id": 4,
+  "profile_id": 2,
   "zone_svs": [180, 180, 175, 175, 170, 170, 170, 170, 160, 160, 255, 265],
   "belt_hz": 5.8,
   "notes": "Zone 12 up 5 °C",
@@ -497,7 +484,7 @@ POST /api/v1/reflow/settings/
 
 - For the next version of a set, give `settings_id`, and `based_on_id` = the version that the oven started from.
 - For a new set, give `name` in place of `settings_id`. `based_on_id` is then optional, and can be a version of another set.
-- `profile_version_id` must be a `SAVED` version. `notes` and `operator_email` are optional.
+- `profile_id` is needed only for a new set. `notes` and `operator_email` are optional.
 
 **Response:** The new version, as in "Get Oven Settings".
 
@@ -524,7 +511,7 @@ POST /api/v1/reflow/runs/
 {
   "run_uuid": "6f1c2f0e-7d0a-4c43-9b51-0d2f4f0c8a11",
   "settings_version_id": null,
-  "profile_version_id": 4,
+  "profile_id": 2,
   "settings_snapshot": {
     "name": "M8 draft",
     "draft": true,
@@ -549,7 +536,7 @@ POST /api/v1/reflow/runs/
 
 - `run_uuid`: Made by the oven when the run starts.
 - `settings_version_id`: The version that ran, or `null` for a draft. Upload new settings before the runs that used them. If the version was deleted in the Register, the run is stored without it.
-- `profile_version_id`: The target curve of a draft. Not used if there is a `settings_version_id`.
+- `profile_id`: The paste profile of a draft. Not used if there is a `settings_version_id`.
 - `settings_snapshot`: What ran. `zone_svs` and `belt_hz` are the values at heat-on. `revisions` has one entry per change of a draft during the run, with `at_s` = `elapsed_s` in the log.
 - `started_from`: `KIOSK`, `LAN` or `CLI`. `end_reason`: `STOPPED`, `FAULT` or `NO_UI`.
 - Times must have a time zone. `heat_off_dt` can't be before `heat_on_dt`, and `ready_dt` (or `null`) must be between them.
@@ -562,7 +549,7 @@ POST /api/v1/reflow/runs/
   "id": 31,
   "run_uuid": "6f1c2f0e-7d0a-4c43-9b51-0d2f4f0c8a11",
   "settings_version_id": null,
-  "profile_version_id": 4,
+  "profile_id": 2,
   "uploaded_dt": "2026-12-16T10:15:00Z",
   "passes": []
 }
@@ -594,8 +581,7 @@ POST /api/v1/reflow/runs/{run_uuid}/passes/
 {
   "start_s": 1200.4, "end_s": 1610.7, "revision": 2,
   "ramp_avg": 1.83, "ramp_max": 2.4, "soak_s": 84.6, "tal_s": 61.2,
-  "peak_c": 243, "t40_to_peak_s": 244.5, "cool_max": null,
-  "in_window": 5, "checks": 6
+  "peak_c": 243, "t40_to_peak_s": 244.5, "cool_max": null
 }
 ```
 

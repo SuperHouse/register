@@ -1,0 +1,2 @@
+{# What `run` ran: the settings version, or the name of a draft. #}
+{% if run.settings_version %}<a href="{% url 'reflow:settings_version_detail' run.settings_version.settings_id run.settings_version.version %}">{{ run.settings_version.settings.name }} v{{ run.settings_version.version }}</a>{% else %}{{ run.settings_snapshot.name|default:"Not named" }}{% if run.settings_snapshot.draft %} <span class="badge bg-warning text-dark">Draft</span>{% endif %}{% endif %}

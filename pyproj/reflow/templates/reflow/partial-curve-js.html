@@ -6,18 +6,15 @@
         const canvas = document.getElementById('curve-chart');
         if (!dataEl || !canvas || typeof Chart === 'undefined') return;
         const curve = JSON.parse(dataEl.textContent);
-        const CURVE = '#2a78d6', REFERENCE = '#6b6a65', BAND = 'rgba(107, 106, 101, 0.12)', GRID = '#e1e0d9';
+        const CURVE = '#2a78d6', REFERENCE = '#6b6a65', GRID = '#e1e0d9';
 
-        // The liquidus line and the peak window, behind the curve, with their names beside them.
-        const references = {
-            id: 'references',
+        // The liquidus line, behind the curve, with its name beside it.
+        const liquidusLine = {
+            id: 'liquidusLine',
             beforeDatasetsDraw(chart) {
                 const {ctx, chartArea: area, scales: {y}} = chart;
-                const low = y.getPixelForValue(curve.peak[0]), high = y.getPixelForValue(curve.peak[1]);
                 const liquidus = y.getPixelForValue(curve.liquidus);
                 ctx.save();
-                ctx.fillStyle = BAND;
-                ctx.fillRect(area.left, high, area.width, Math.max(low - high, 1));
                 ctx.strokeStyle = REFERENCE;
                 ctx.setLineDash([5, 4]);
                 ctx.beginPath();
@@ -26,15 +23,13 @@
                 ctx.stroke();
                 ctx.fillStyle = REFERENCE;
                 ctx.font = '12px sans-serif';
-                ctx.textBaseline = 'bottom';
-                ctx.fillText('Peak window ' + curve.peak[0] + ' to ' + curve.peak[1] + ' °C', area.left + 8, high - 2);
                 ctx.textBaseline = 'top';
                 ctx.fillText('Liquidus ' + curve.liquidus + ' °C', area.left + 8, liquidus + 3);
                 ctx.restore();
             },
         };
 
-        const top = Math.max(curve.peak[1], curve.liquidus, ...curve.points.map(p => p.y));
+        const top = Math.max(curve.liquidus, ...curve.points.map(p => p.y));
         new Chart(canvas, {
             type: 'line',
             data: {datasets: [{
@@ -54,11 +49,11 @@
                     legend: {display: false},
                     tooltip: {displayColors: false, callbacks: {
                         title: items => items.length ? items[0].parsed.x + ' s' : '',
-                        label: item => item.parsed.y + ' °C' + (item.dataIndex ? ', end of ' + item.raw.phase.toLowerCase() : ''),
+                        label: item => item.parsed.y + ' °C' + (item.dataIndex ? ', end of ' + item.raw.phase : ''),
                     }},
                 },
             },
-            plugins: [references],
+            plugins: [liquidusLine],
         });
     })();
 </script>

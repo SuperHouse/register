@@ -1,12 +1,10 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # Copyright (C) 2026 SuperHouse Automation Pty Ltd <info@superhouse.tv>
 from django.contrib import admin
-from django.core.exceptions import ValidationError
-from django.forms.models import BaseInlineFormSet
 
 from .models import (
     Oven, OvenSettings, OvenSettingsVersion, OvenType, ProbePass, ReflowProfile,
-    ReflowProfilePoint, ReflowProfileVersion, ReflowRun, validate_points,
+    ReflowRun,
 )
 
 
@@ -27,42 +25,6 @@ class OvenAdmin(admin.ModelAdmin):
 class ReflowProfileAdmin(admin.ModelAdmin):
     list_display = ['name', 'paste', 'alloy', 'liquidus_c']
     search_fields = ['name', 'paste', 'alloy', 'notes']
-
-
-class PointFormSet(BaseInlineFormSet):
-    def clean(self):
-        """A draft may be incomplete; a SAVED version must have a valid curve."""
-        super().clean()
-        if any(self.errors) or self.instance.is_draft():
-            return
-        points = [f.instance for f in self.forms
-                  if f not in self.deleted_forms and (f.instance.pk or f.has_changed())]
-        try:
-            validate_points(points)
-        except ValidationError as e:
-            raise ValidationError(e.messages)
-
-
-class ReflowProfilePointInline(admin.TabularInline):
-    model = ReflowProfilePoint
-    formset = PointFormSet
-    extra = 0
-
-
-@admin.register(ReflowProfileVersion)
-class ReflowProfileVersionAdmin(admin.ModelAdmin):
-    list_display = ['profile', 'version', 'status', 'created_dt']
-    list_filter = ['status']
-    list_select_related = ['profile']
-    search_fields = ['profile__name', 'notes']
-    inlines = [ReflowProfilePointInline]
-
-
-@admin.register(ReflowProfilePoint)
-class ReflowProfilePointAdmin(admin.ModelAdmin):
-    list_display = ['version', 'order', 'phase', 'time_s', 'temp_c']
-    list_select_related = ['version__profile']
-    search_fields = ['version__profile__name']
 
 
 @admin.register(OvenSettings)
@@ -94,11 +56,11 @@ class ReflowRunAdmin(admin.ModelAdmin):
     list_select_related = ['oven', 'settings_version__settings__profile',
                            'settings_version__settings__oven_type']
     search_fields = ['run_uuid', 'operator_email', 'fault_reason']
-    raw_id_fields = ['settings_version', 'profile_version', 'operator']
+    raw_id_fields = ['settings_version', 'profile', 'operator']
     inlines = [ProbePassInline]
 
 
 @admin.register(ProbePass)
 class ProbePassAdmin(admin.ModelAdmin):
-    list_display = ['run', 'order', 'peak_c', 'tal_s', 'in_window', 'checks']
+    list_display = ['run', 'order', 'peak_c', 'tal_s', 't40_to_peak_s']
     list_select_related = ['run__oven']

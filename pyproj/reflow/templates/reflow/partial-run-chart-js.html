@@ -1,0 +1,98 @@
+{# Draws #run-chart from the JSON in #run-data (views._run_chart). #}
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+<script>
+    (function () {
+        if (typeof Chart === 'undefined') return;
+        const run = JSON.parse(document.getElementById('run-data').textContent);
+        const PROBE = '#2a78d6', HIGHLIGHT = '#eb6834', ZONE = '#a9a8a1', INK = '#6b6a65', GRID = '#e1e0d9';
+        const BAND = 'rgba(42, 120, 214, 0.10)';
+
+        // The probe passes as bands and the markers as lines, with their names above the plot.
+        // A name that would touch the one before it goes one row up.
+        const ROWS = 3, ROW_HEIGHT = 15;
+        const annotations = {
+            id: 'annotations',
+            beforeDatasetsDraw(chart) {
+                const {ctx, chartArea: area, scales: {x}} = chart;
+                const labels = [];
+                ctx.save();
+                ctx.font = '12px sans-serif';
+                ctx.fillStyle = BAND;
+                run.passes.forEach(pass => {
+                    const left = x.getPixelForValue(pass.from), right = x.getPixelForValue(pass.to);
+                    ctx.fillRect(left, area.top, right - left, area.height);
+                    labels.push({x: (left + right) / 2, text: pass.text});
+                });
+                ctx.strokeStyle = INK;
+                ctx.lineWidth = 1;
+                run.markers.forEach(marker => {
+                    const at = x.getPixelForValue(marker.x);
+                    ctx.beginPath();
+                    ctx.moveTo(at, area.top);
+                    ctx.lineTo(at, area.bottom);
+                    ctx.stroke();
+                    labels.push({x: at, text: marker.text});
+                });
+                ctx.fillStyle = INK;
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'bottom';
+                const ends = Array(ROWS).fill(-Infinity);
+                labels.sort((a, b) => a.x - b.x).forEach(label => {
+                    const half = ctx.measureText(label.text).width / 2 + 4;
+                    const at = Math.min(Math.max(label.x, area.left + half), chart.width - half);
+                    let row = ends.findIndex(end => at - half >= end);
+                    if (row < 0) row = ends.indexOf(Math.min(...ends));
+                    ends[row] = at + half;
+                    ctx.fillText(label.text, at, area.top - 3 - row * ROW_HEIGHT);
+                });
+                ctx.restore();
+            },
+        };
+
+        const line = (label, data, color, width, order) => ({
+            label, data, order, parsing: false, normalized: true, borderColor: color, backgroundColor: color,
+            borderWidth: width, pointRadius: 0, pointHoverRadius: 4, tension: 0,
+        });
+        const xy = points => points.map(([x, y]) => ({x, y}));
+        const datasets = Object.entries(run.zones).map(([name, points]) => line(name, xy(points), ZONE, 1, 3));
+        if (run.probe.length) datasets.push(line('Probe T1', xy(run.probe), PROBE, 2, 1));
+        const times = Object.values(run.zones).flatMap(points => [points[0][0], points[points.length - 1][0]]);
+
+        const chart = new Chart(document.getElementById('run-chart'), {
+            type: 'line',
+            data: {datasets},
+            options: {
+                animation: false,
+                responsive: true,
+                maintainAspectRatio: false,
+                layout: {padding: {top: ROWS * ROW_HEIGHT}},
+                interaction: {mode: 'nearest', intersect: false},
+                scales: {
+                    x: {type: 'linear', min: Math.min(0, ...times), max: Math.max(...times),
+                        ticks: {callback: value => Number.isInteger(value) ? value : ''},
+                        title: {display: true, text: 'Minutes from heat on'}, grid: {color: GRID}},
+                    y: {beginAtZero: true, title: {display: true, text: 'Temperature (°C)'}, grid: {color: GRID}},
+                },
+                plugins: {
+                    legend: {display: false},
+                    tooltip: {displayColors: false, callbacks: {
+                        title: items => items.length ? items[0].parsed.x.toFixed(1) + ' min' : '',
+                        label: item => item.dataset.label + ': ' + item.parsed.y + ' °C',
+                    }},
+                },
+            },
+            plugins: [annotations],
+        });
+
+        document.getElementById('run-zone').addEventListener('change', event => {
+            chart.data.datasets.forEach(dataset => {
+                if (dataset.label === 'Probe T1') return;
+                const on = dataset.label === event.target.value;
+                dataset.borderColor = dataset.backgroundColor = on ? HIGHLIGHT : ZONE;
+                dataset.borderWidth = on ? 2 : 1;
+                dataset.order = on ? 2 : 3;
+            });
+            chart.update();
+        });
+    })();
+</script>

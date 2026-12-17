@@ -21,7 +21,7 @@ def _flush_app_data(include_users=False):
     from easy_thumbnails.models import Source, Thumbnail
     from testing.models import ManualCheck, Tester, TestModule, TestModuleType, TestStep, TestSuite
     from project.models import Project
-    from reflow.models import Oven, OvenSettings, OvenSettingsVersion, OvenType, ProbePass, ReflowProfile, ReflowProfilePoint, ReflowProfileVersion, ReflowRun
+    from reflow.models import Oven, OvenSettings, OvenSettingsVersion, OvenType, ProbePass, ReflowProfile, ReflowRun
 
     if include_users:
         from django.contrib.auth import get_user_model
@@ -31,8 +31,6 @@ def _flush_app_data(include_users=False):
     ReflowRun.objects.all().delete()
     OvenSettingsVersion.objects.all().delete()
     OvenSettings.objects.all().delete()
-    ReflowProfilePoint.objects.all().delete()
-    ReflowProfileVersion.objects.all().delete()
     ReflowProfile.objects.all().delete()
     Oven.objects.all().delete()
     OvenType.objects.all().delete()

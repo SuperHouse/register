@@ -21,7 +21,7 @@ from api.auth import AuthByUserOrOvenApiKey
 from api.routes import router
 from device.schemas import Message
 from .models import (
-    Oven, OvenSettings, OvenSettingsVersion, ProbePass, ReflowProfileVersion, ReflowRun,
+    Oven, OvenSettings, OvenSettingsVersion, ProbePass, ReflowProfile, ReflowRun,
 )
 from .schemas import (
     OvenSchema, PassSchema, PassUploadSchema, RunSchema, RunUploadSchema, SettingsUploadSchema,
@@ -59,8 +59,8 @@ def _message(error):
 def _visible_versions(request):
     """The settings versions this key may know about, drafts included."""
     versions = OvenSettingsVersion.objects.select_related(
-        'settings', 'profile_version__profile', 'created_by_user', 'created_by_oven',
-    ).prefetch_related('profile_version__points')
+        'settings__profile', 'created_by_user', 'created_by_oven',
+    )
     if isinstance(request.auth, Oven):
         versions = versions.filter(settings__oven_type=request.auth.oven_type_id)
     return versions
@@ -112,21 +112,23 @@ def _save_settings(oven, data):
     """(version, created) for an uploaded settings version."""
     if (data.settings_id is None) == (data.name is None):
         raise ValidationError('Give either settings_id or the name of a new set.')
-    target = ReflowProfileVersion.objects.filter(pk=data.profile_version_id).first()
-    if target is None:
-        raise ValidationError({'profile_version': 'There is no such profile version.'})
+    profile = None
+    if data.name is not None:
+        profile = ReflowProfile.objects.filter(pk=data.profile_id).first()
+        if profile is None:
+            raise ValidationError({'profile_id': 'There is no such profile.'})
 
     # The lock makes the checks below and the new version number one step.
     sets = OvenSettings.objects.select_for_update().filter(oven_type=oven.oven_type_id)
     if data.settings_id is not None:
         parent = get_object_or_404(sets, pk=data.settings_id)
     else:
-        parent = sets.filter(profile=target.profile_id, name=data.name.strip()).first()
+        parent = sets.filter(profile=profile, name=data.name.strip()).first()
 
     if parent is not None:
         repeat = parent.versions.filter(
             source=OvenSettingsVersion.OVEN, created_by_oven=oven, based_on=data.based_on_id,
-            profile_version=target, notes=data.notes, operator_email=data.operator_email)
+            notes=data.notes, operator_email=data.operator_email)
         if data.name is not None:
             repeat = repeat.filter(version=1)
         for version in repeat:
@@ -141,7 +143,7 @@ def _save_settings(oven, data):
             raise Conflict('This profile already has oven settings with this name.')
         if based_on is None and data.based_on_id is not None:
             raise ValidationError({'based_on': 'There is no such saved version for this type of oven.'})
-        parent = OvenSettings(profile=target.profile, oven_type=oven.oven_type, name=data.name.strip())
+        parent = OvenSettings(profile=profile, oven_type=oven.oven_type, name=data.name.strip())
         parent.full_clean()
         parent.save()
     else:
@@ -155,8 +157,8 @@ def _save_settings(oven, data):
 
     version = OvenSettingsVersion(
         settings=parent, version=number, status=OvenSettingsVersion.SAVED, source=OvenSettingsVersion.OVEN,
-        profile_version=target, zone_svs=data.zone_svs, belt_hz=data.belt_hz, notes=data.notes,
-        based_on=based_on, created_by_oven=oven, operator_email=data.operator_email)
+        zone_svs=data.zone_svs, belt_hz=data.belt_hz, notes=data.notes, based_on=based_on,
+        created_by_oven=oven, operator_email=data.operator_email)
     version.full_clean()
     version.save()
     return version, True
@@ -202,23 +204,21 @@ def _build_run(oven, data, log_file):
 
     # A version that staff deleted in the meantime is no reason to refuse the run: the snapshot
     # says what ran. One that exists but could not have run on this oven is a mistake.
-    settings_version = OvenSettingsVersion.objects.select_related('settings', 'profile_version').filter(
+    settings_version = OvenSettingsVersion.objects.select_related('settings__profile').filter(
         pk=data.settings_version_id).first()
     if settings_version is not None and (
             settings_version.is_draft() or settings_version.settings.oven_type_id != oven.oven_type_id):
         raise ValidationError({'settings_version': 'This is not a saved version for this type of oven.'})
     if settings_version is not None:
-        profile_version = settings_version.profile_version
+        profile = settings_version.settings.profile
     else:
-        profile_version = ReflowProfileVersion.objects.filter(pk=data.profile_version_id).first()
-        if profile_version is not None and profile_version.is_draft():
-            raise ValidationError({'profile_version': 'This is not a saved version.'})
+        profile = ReflowProfile.objects.filter(pk=data.profile_id).first()
 
     operator = None
     if data.operator_email:
         operator = get_user_model().objects.filter(email__iexact=data.operator_email).first()
     run = ReflowRun(
-        oven=oven, run_uuid=data.run_uuid, settings_version=settings_version, profile_version=profile_version,
+        oven=oven, run_uuid=data.run_uuid, settings_version=settings_version, profile=profile,
         settings_snapshot=snapshot.dict(), operator=operator, operator_email=data.operator_email,
         started_from=data.started_from, heat_on_dt=data.heat_on_dt, ready_dt=data.ready_dt,
         heat_off_dt=data.heat_off_dt, end_reason=data.end_reason,

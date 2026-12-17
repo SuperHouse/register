@@ -1,0 +1,67 @@
+{# Draws #pass-chart from the JSON in #pass-data (views._pass_chart). partial-run-chart-js.html has loaded Chart.js: a log with a probe line has zones too. #}
+<script>
+    (function () {
+        if (typeof Chart === 'undefined') return;
+        const data = JSON.parse(document.getElementById('pass-data').textContent);
+        const SHOWN = '#2a78d6', OTHER = '#a9a8a1', INK = '#6b6a65', GRID = '#e1e0d9';
+
+        const liquidusLine = {
+            id: 'liquidusLine',
+            beforeDatasetsDraw(chart) {
+                const {ctx, chartArea: area, scales: {y}} = chart;
+                const at = y.getPixelForValue(data.liquidus);
+                ctx.save();
+                ctx.strokeStyle = ctx.fillStyle = INK;
+                ctx.lineWidth = 1;
+                ctx.beginPath();
+                ctx.moveTo(area.left, at);
+                ctx.lineTo(area.right, at);
+                ctx.stroke();
+                ctx.font = '12px sans-serif';
+                ctx.textBaseline = 'bottom';
+                ctx.fillText('Liquidus ' + data.liquidus + ' °C', area.left + 8, at - 3);
+                ctx.restore();
+            },
+        };
+
+        const xy = points => points.map(([x, y]) => ({x, y}));
+        const style = (dataset, shown) => Object.assign(dataset, {
+            borderColor: shown ? SHOWN : OTHER, backgroundColor: shown ? SHOWN : OTHER,
+            borderWidth: shown ? 2 : 1, order: shown ? 2 : 3});
+        const last = data.passes[data.passes.length - 1].text;
+        const passes = data.passes.map(pass => style(
+            {label: pass.text, data: xy(pass.points), pointRadius: 0, pointHoverRadius: 4, tension: 0}, pass.text === last));
+        const target = {
+            label: 'Target', data: xy(data.curve), borderColor: INK, backgroundColor: INK, borderWidth: 2,
+            borderDash: [6, 4], pointRadius: 3, pointHoverRadius: 5, tension: 0, order: 1};
+
+        const chart = new Chart(document.getElementById('pass-chart'), {
+            type: 'line',
+            data: {datasets: [target, ...passes]},
+            options: {
+                animation: false,
+                responsive: true,
+                maintainAspectRatio: false,
+                interaction: {mode: 'nearest', intersect: false},
+                scales: {
+                    x: {type: 'linear', min: 0, title: {display: true, text: 'Time (s), with each pass lined up at 40 °C'}, grid: {color: GRID}},
+                    y: {beginAtZero: true, title: {display: true, text: 'Temperature (°C)'}, grid: {color: GRID}},
+                },
+                plugins: {
+                    legend: {display: false},
+                    tooltip: {displayColors: false, callbacks: {
+                        title: items => items.length ? Math.round(items[0].parsed.x) + ' s' : '',
+                        label: item => item.dataset.label + ': ' + item.parsed.y + ' °C',
+                    }},
+                },
+            },
+            plugins: [liquidusLine],
+        });
+
+        const select = document.getElementById('run-pass');
+        if (select) select.addEventListener('change', () => {
+            passes.forEach(dataset => style(dataset, dataset.label === select.value));
+            chart.update();
+        });
+    })();
+</script>

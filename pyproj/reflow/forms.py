@@ -5,8 +5,7 @@ import json
 from django import forms
 
 from .models import (
-    Oven, OvenSettings, OvenSettingsVersion, OvenType, ReflowProfile, ReflowProfilePoint,
-    ReflowProfileVersion, Version,
+    Oven, OvenSettings, OvenSettingsVersion, OvenType, ReflowProfile, ReflowRun,
 )
 
 
@@ -65,7 +64,7 @@ class OvenForm(StyledModelForm):
 class ReflowProfileForm(StyledModelForm):
     class Meta:
         model = ReflowProfile
-        fields = ['name', 'paste', 'alloy', 'liquidus_c', 'notes']
+        fields = ['name', 'paste', 'alloy', 'liquidus_c', *ReflowProfile.CURVE_FIELDS, 'notes']
         widgets = {'notes': forms.Textarea(attrs={'rows': 3})}
         help_texts = {
             'name': 'For example "AIM M8 SAC305".',
@@ -75,51 +74,12 @@ class ReflowProfileForm(StyledModelForm):
             'notes': 'For example the datasheet that the profile comes from.',
         }
 
+    def details(self):
+        return [self[name] for name in ('name', 'paste', 'alloy', 'liquidus_c')]
 
-class ProfileVersionForm(StyledModelForm):
-    """The process window of a version. Its instance is always a new, unsaved one, see
-    views.profile_draft_edit."""
-
-    class Meta:
-        model = ReflowProfileVersion
-        fields = ReflowProfileVersion.WINDOW_FIELDS
-
-    def window_rows(self):
-        """(label, unit, lowest field or None, highest field) for each measure."""
-        return [(label, unit, self[low] if low else None, self[high])
-                for label, unit, low, high in ReflowProfileVersion.MEASURES]
-
-
-class PointForm(forms.Form):
-    phase = forms.ChoiceField(choices=ReflowProfilePoint._meta.get_field('phase').choices)
-    time_s = forms.IntegerField(min_value=0, max_value=3600)
-    temp_c = forms.IntegerField(min_value=0, max_value=400)
-
-    def __init__(self, *args, **kwargs):
-        super().__init__(*args, **kwargs)
-        _style(self)
-
-    def has_changed(self):
-        # The phase always has a value, so a row counts as empty by its numbers alone.
-        return any(self[f].data not in (None, '') for f in ('time_s', 'temp_c'))
-
-
-class BasePointFormSet(forms.BaseFormSet):
-    def clean(self):
-        if any(self.errors):
-            return
-        times = [p[1] for p in self.points()]
-        twice = sorted({t for t in times if times.count(t) > 1})
-        if twice:
-            raise forms.ValidationError(f'There are two points at {twice[0]} s.')
-
-    def points(self):
-        """(phase, time_s, temp_c), by time: the order on the page does not matter."""
-        rows = [f.cleaned_data for f in self.forms if f.has_changed() and not f.cleaned_data.get('DELETE')]
-        return sorted(((r['phase'], r['time_s'], r['temp_c']) for r in rows), key=lambda p: p[1])
-
-
-PointFormSet = forms.formset_factory(PointForm, formset=BasePointFormSet, can_delete=True, extra=0, max_num=50)
+    def curve_rows(self):
+        """(phase name, temperature field, time field) for each phase, in order."""
+        return [(phase.title(), self[f'{phase}_c'], self[f'{phase}_s']) for phase in ReflowProfile.PHASES]
 
 
 class OvenSettingsForm(StyledModelForm):
@@ -150,18 +110,11 @@ class SettingsVersionForm(StyledModelForm):
 
     class Meta:
         model = OvenSettingsVersion
-        fields = ['profile_version', 'belt_hz']
+        fields = ['belt_hz']
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
-        parent = self.instance.settings
-        self.oven_type = parent.oven_type
-        field = self.fields['profile_version']
-        field.queryset = parent.profile.versions.filter(status=Version.SAVED)
-        field.empty_label = None
-        field.label = 'Target curve'
-        field.label_from_instance = lambda v: f'v{v.version}'
-        field.help_text = 'The version of the paste profile that these settings are made for.'
+        self.oven_type = self.instance.settings.oven_type
         self.fields['belt_hz'].help_text = f'{self.oven_type.belt_hz_min} to {self.oven_type.belt_hz_max} Hz.'
         svs = self.instance.zone_svs or []
         for zone in range(1, self.oven_type.zone_count + 1):
@@ -179,6 +132,29 @@ class SettingsVersionForm(StyledModelForm):
 
     def zone_grid(self):
         return self.oven_type.zone_grid([self[f'zone_{zone}'] for zone in range(1, self.oven_type.zone_count + 1)])
+
+
+class RunFilterForm(forms.Form):
+    oven = forms.ModelChoiceField(Oven.objects.all(), required=False, empty_label='All ovens')
+    profile = forms.ModelChoiceField(ReflowProfile.objects.all(), required=False, empty_label='All profiles')
+    end_reason = forms.ChoiceField(
+        choices=[('', 'All'), *ReflowRun.END_REASON_CHOICES], required=False, label='Ended by')
+    # Not a choice on the page: the link from a settings version sets it.
+    settings_version = forms.ModelChoiceField(
+        OvenSettingsVersion.objects.select_related('settings__profile', 'settings__oven_type'),
+        required=False, widget=forms.HiddenInput)
+
+    FILTERS = {'oven': 'oven', 'profile': 'profile', 'end_reason': 'end_reason',
+               'settings_version': 'settings_version'}
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        _style(self)
+
+    def filter(self, runs):
+        """A choice that does not exist is ignored."""
+        self.is_valid()
+        return runs.filter(**{self.FILTERS[name]: value for name, value in self.cleaned_data.items() if value})
 
 
 class SaveVersionForm(forms.Form):

@@ -1,23 +1,28 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # Copyright (C) 2026 SuperHouse Automation Pty Ltd <info@superhouse.tv>
+import csv
+
 from django.contrib import messages
 from django.contrib.admin.views.decorators import staff_member_required
 from django.core.exceptions import ValidationError
+from django.core.paginator import Paginator
 from django.db import transaction
-from django.db.models import ProtectedError
+from django.db.models import Count, ProtectedError
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.views.decorators.http import require_POST
 
 from .forms import (
-    OvenForm, OvenSettingsForm, OvenTypeForm, PointFormSet, ProfileVersionForm, ReflowProfileForm,
+    OvenForm, OvenSettingsForm, OvenTypeForm, ReflowProfileForm, RunFilterForm,
     SaveVersionForm, SettingsVersionForm,
 )
 from .models import (
-    Oven, OvenSettings, OvenSettingsVersion, OvenType, ReflowProfile, ReflowProfilePoint, ReflowProfileVersion,
+    Oven, OvenSettings, OvenSettingsVersion, OvenType, ProbePass, ReflowProfile, ReflowRun,
 )
+from .runlog import read_log
 
 FORM_ERRORS = 'Some field values have errors. Please review, and amend as required.'
+RUNS_SHOWN = 10     # on the page of an oven or a settings version
 
 
 def _form_page(request, form, title, back, submit='Save Changes', intro=''):
@@ -70,7 +75,8 @@ def oven_edit(request, oven_id):
             messages.success(request, 'Oven updated.')
             return redirect('reflow:oven_list')
         messages.warning(request, FORM_ERRORS)
-    return render(request, 'reflow/oven_edit.html', {'form': form, 'oven': oven})
+    return render(request, 'reflow/oven_edit.html', {
+        'form': form, 'oven': oven, **_runs_card(oven.runs, f'oven={oven.pk}')})
 
 
 @staff_member_required
@@ -136,14 +142,6 @@ def oven_type_delete(request, oven_type_id):
 
 # --- paste profiles
 
-def _curve(profile, version):
-    """Data for the target curve chart (partial-curve.html)."""
-    return {
-        'points': [{'x': p.time_s, 'y': p.temp_c, 'phase': p.get_phase_display()} for p in version.points.all()],
-        'liquidus': profile.liquidus_c, 'peak': [version.peak_min_c, version.peak_max_c],
-    }
-
-
 def _problems(draft):
     """Why this draft can't be saved as a version yet: a list of messages."""
     try:
@@ -155,29 +153,35 @@ def _problems(draft):
 
 @staff_member_required
 def profile_list(request):
-    profiles = list(ReflowProfile.objects.prefetch_related('versions', 'oven_settings__oven_type'))
+    profiles = list(ReflowProfile.objects.prefetch_related('oven_settings__oven_type'))
     return render(request, 'reflow/profile_list.html', {'profiles': profiles})
+
+
+def _profile_form(request, profile, title, submit, back, done_text):
+    """One form for the whole profile: the paste and its target curve."""
+    form = ReflowProfileForm(request.POST or None, instance=profile)
+    if request.method == 'POST':
+        if form.is_valid():
+            profile = form.save()
+            messages.success(request, done_text)
+            return redirect('reflow:profile_detail', profile.pk)
+        messages.warning(request, FORM_ERRORS)
+    return render(request, 'reflow/profile_form.html', {
+        'form': form, 'title': title, 'submit': submit, 'back': back, 'start_c': ReflowProfile.START_C})
 
 
 @staff_member_required
 def profile_add(request):
-    form = ReflowProfileForm(request.POST or None)
-    if request.method == 'POST':
-        if form.is_valid():
-            profile = form.save()
-            messages.success(request, 'Profile added. Now enter its target curve and process window.')
-            return redirect('reflow:profile_draft_edit', profile.pk)
-        messages.warning(request, FORM_ERRORS)
-    return _form_page(request, form, 'Add Reflow Profile', reverse('reflow:profile_list'), submit='Add Profile')
+    return _profile_form(request, None, 'Add Reflow Profile', 'Add Profile', reverse('reflow:profile_list'),
+                         'Profile added.')
 
 
 @staff_member_required
 def profile_detail(request, profile_id):
     profile = get_object_or_404(ReflowProfile, pk=profile_id)
-    version = profile.latest_version
     sets = []
     for s in profile.oven_settings.select_related('oven_type').prefetch_related(
-            'versions__created_by_user', 'versions__created_by_oven', 'versions__profile_version'):
+            'versions__created_by_user', 'versions__created_by_oven'):
         versions = list(s.versions.all())
         for v in versions:
             v.settings = s      # with its oven type, so that zone_grid() makes no query
@@ -186,75 +190,26 @@ def profile_detail(request, profile_id):
         sets.append({'settings': s, 'versions': versions, 'latest': latest, 'current': current,
                      'problems': _problems(latest) if latest and latest.is_draft() else []})
     return render(request, 'reflow/profile_detail.html', {
-        'profile': profile, 'version': version, 'current': profile.current_version,
-        'versions': profile.versions.prefetch_related('points'),
-        'curve': _curve(profile, version) if version else None,
-        'problems': _problems(version) if version and version.is_draft() else [],
-        'sets': sets,
+        'profile': profile, 'sets': sets, 'curve': {    # for partial-curve-js.html
+            'points': [{'x': p['time_s'], 'y': p['temp_c'], 'phase': p['phase'].lower()} for p in profile.points],
+            'liquidus': profile.liquidus_c},
     })
 
 
 @staff_member_required
 def profile_edit(request, profile_id):
     profile = get_object_or_404(ReflowProfile, pk=profile_id)
-    back = reverse('reflow:profile_detail', args=[profile.pk])
-    form = ReflowProfileForm(request.POST or None, instance=profile)
-    if request.method == 'POST':
-        if form.is_valid():
-            form.save()
-            messages.success(request, 'Profile updated.')
-            return redirect(back)
-        messages.warning(request, FORM_ERRORS)
-    return _form_page(request, form, 'Edit Reflow Profile', back, intro=(
-        'These details apply to every version of the profile. The target curve and the process window are '
-        'in its versions.'))
+    return _profile_form(request, profile, 'Edit Reflow Profile', 'Save Changes',
+                         reverse('reflow:profile_detail', args=[profile.pk]), 'Profile updated.')
 
 
 @staff_member_required
 def profile_delete(request, profile_id):
     profile = get_object_or_404(ReflowProfile, pk=profile_id)
     return _delete_page(
-        request, profile, 'Delete Reflow Profile', f'Delete the profile "{profile}" with all its versions?',
+        request, profile, 'Delete Reflow Profile', f'Delete the profile "{profile}"?',
         back=reverse('reflow:profile_detail', args=[profile.pk]), done=reverse('reflow:profile_list'),
         blocked='This profile has oven settings or uploaded runs. Delete the settings first. A profile with runs cannot be deleted.')
-
-
-@staff_member_required
-def profile_draft_edit(request, profile_id):
-    """Edit the draft, or, if the latest version is SAVED, what would become the next draft:
-    the draft is made when a change is submitted, not when the page is opened. The form works
-    on a scratch instance, so a SAVED version can't be changed by it."""
-    profile = get_object_or_404(ReflowProfile, pk=profile_id)
-    latest = profile.latest_version
-    back = reverse('reflow:profile_detail', args=[profile.pk])
-    fields = ReflowProfileVersion.WINDOW_FIELDS
-    values = {f: getattr(latest, f) for f in fields} if latest else {}
-    points = [(p.phase, p.time_s, p.temp_c) for p in latest.points.all()] if latest else []
-
-    form = ProfileVersionForm(request.POST or None, instance=ReflowProfileVersion(profile=profile, **values))
-    formset = PointFormSet(request.POST or None, prefix='points',
-                           initial=[dict(zip(('phase', 'time_s', 'temp_c'), p)) for p in points])
-    if request.method == 'POST':
-        if form.is_valid() and formset.is_valid():
-            new_values = {f: form.cleaned_data[f] for f in fields}
-            new_points = formset.points()
-            if latest and new_values == values and new_points == points:
-                messages.info(request, 'Nothing was changed.')
-                return redirect(back)
-            with transaction.atomic():
-                draft = profile.get_or_create_draft(**new_values)
-                for field, value in new_values.items():
-                    setattr(draft, field, value)
-                draft.save()
-                draft.points.all().delete()
-                ReflowProfilePoint.objects.bulk_create(
-                    ReflowProfilePoint(version=draft, order=order, phase=phase, time_s=time_s, temp_c=temp_c)
-                    for order, (phase, time_s, temp_c) in enumerate(new_points))
-            messages.success(request, f'Draft version {draft.version} updated.')
-            return redirect(back)
-        messages.warning(request, FORM_ERRORS)
-    return render(request, 'reflow/profile_draft_edit.html', {
-        'profile': profile, 'latest': latest, 'form': form, 'formset': formset, 'back': back})
 
 
 def _save_page(request, draft, back, what):
@@ -295,27 +250,6 @@ def _discard_page(request, draft, back):
                 'lost. This cannot be undone.'})
 
 
-@staff_member_required
-def profile_draft_save(request, profile_id):
-    profile = get_object_or_404(ReflowProfile, pk=profile_id)
-    return _save_page(request, profile.draft, reverse('reflow:profile_detail', args=[profile.pk]), f'"{profile}"')
-
-
-@staff_member_required
-def profile_draft_discard(request, profile_id):
-    profile = get_object_or_404(ReflowProfile, pk=profile_id)
-    return _discard_page(request, profile.draft, reverse('reflow:profile_detail', args=[profile.pk]))
-
-
-@staff_member_required
-def profile_version_detail(request, profile_id, version):
-    version = get_object_or_404(ReflowProfileVersion.objects.select_related('profile'),
-                                profile_id=profile_id, version=version)
-    return render(request, 'reflow/profile_version_detail.html', {
-        'profile': version.profile, 'version': version, 'curve': _curve(version.profile, version),
-        'current': version.profile.current_version})
-
-
 # --- oven settings
 
 def _settings_url(oven_settings):
@@ -327,9 +261,6 @@ def _settings_url(oven_settings):
 def settings_add(request, profile_id):
     profile = get_object_or_404(ReflowProfile, pk=profile_id)
     back = reverse('reflow:profile_detail', args=[profile.pk]) + '#oven-settings'
-    if profile.current_version is None:
-        messages.warning(request, 'Save a version of the profile first. Oven settings are made for a saved target curve.')
-        return redirect(back)
     form = OvenSettingsForm(request.POST or None, instance=OvenSettings(profile=profile))
     if request.method == 'POST':
         if form.is_valid():
@@ -369,21 +300,17 @@ def settings_delete(request, settings_id):
 
 @staff_member_required
 def settings_draft_edit(request, settings_id):
-    """As profile_draft_edit, for the setpoints and belt speed."""
+    """Edit the draft, or, if the latest version is SAVED, what would become the next draft: the
+    draft is made when a change is submitted, not when the page is opened. The form works on a
+    scratch instance, so a SAVED version can't be changed by it."""
     oven_settings = get_object_or_404(OvenSettings.objects.select_related('profile', 'oven_type'), pk=settings_id)
     latest = oven_settings.latest_version
     back = _settings_url(oven_settings)
-    current_target = oven_settings.profile.current_version
-    if current_target is None:
-        messages.warning(request, 'Save a version of the profile first.')
-        return redirect(back)
-    values = {'profile_version': latest.profile_version, 'zone_svs': latest.zone_svs,
-              'belt_hz': latest.belt_hz} if latest else {}
-    scratch = OvenSettingsVersion(settings=oven_settings, **(values or {'profile_version': current_target}))
-    form = SettingsVersionForm(request.POST or None, instance=scratch)
+    values = {'zone_svs': latest.zone_svs, 'belt_hz': latest.belt_hz} if latest else {}
+    form = SettingsVersionForm(request.POST or None, instance=OvenSettingsVersion(settings=oven_settings, **values))
     if request.method == 'POST':
         if form.is_valid():
-            new_values = {f: getattr(form.instance, f) for f in ('profile_version', 'zone_svs', 'belt_hz')}
+            new_values = {f: getattr(form.instance, f) for f in ('zone_svs', 'belt_hz')}
             if new_values == values:
                 messages.info(request, 'Nothing was changed.')
                 return redirect(back)
@@ -415,9 +342,125 @@ def settings_draft_discard(request, settings_id):
 def settings_version_detail(request, settings_id, version):
     version = get_object_or_404(
         OvenSettingsVersion.objects.select_related(
-            'settings__profile', 'settings__oven_type', 'profile_version', 'created_by_user', 'created_by_oven',
+            'settings__profile', 'settings__oven_type', 'created_by_user', 'created_by_oven',
             'based_on__settings'),
         settings_id=settings_id, version=version)
     return render(request, 'reflow/settings_version_detail.html', {
         'version': version, 'oven_settings': version.settings, 'back': _settings_url(version.settings),
-        'current': version.settings.current_version})
+        'current': version.settings.current_version,
+        **_runs_card(version.runs, f'settings_version={version.pk}')})
+
+
+# --- runs
+
+def _with_run_details(runs):
+    """What partial-runs.html needs."""
+    return runs.select_related(
+        'oven', 'profile', 'settings_version__settings',
+    ).annotate(pass_count=Count('passes')).order_by('-heat_on_dt', '-pk')    # Count drops Meta.ordering
+
+
+def _runs_card(runs, query):
+    """The latest of `runs` for partial-runs-card.html. `query` gives them all on the run list."""
+    return {'runs': _with_run_details(runs)[:RUNS_SHOWN], 'run_count': runs.count(), 'runs_query': query}
+
+
+@staff_member_required
+def run_list(request):
+    form = RunFilterForm(request.GET)
+    page_obj = Paginator(_with_run_details(form.filter(ReflowRun.objects)), 50).get_page(request.GET.get('page'))
+    query = request.GET.copy()
+    query.pop('page', None)
+    return render(request, 'reflow/run_list.html', {
+        'form': form, 'page_obj': page_obj, 'query': query.urlencode(),
+        'settings_version': form.cleaned_data.get('settings_version')})
+
+
+def _pass_table(passes, profile):
+    """Rows for the probe passes: the measure, its target (None without a profile) and a
+    (value, difference from the target) for each pass."""
+    targets = profile.targets() if profile else {}
+    rows = []
+    for label, unit, field in ProbePass.MEASURES:
+        target = targets.get(field)
+        values = [getattr(probe_pass, field) for probe_pass in passes]
+        rows.append({'label': label, 'unit': unit, 'target': target, 'cells': [
+            (value, None if value is None or target is None else round(float(value) - target, 2)) for value in values]})
+    return rows
+
+
+def _pass_chart(profile, log, passes):
+    """The target curve, and the probe's trace for each pass, in seconds. Each trace is shifted to
+    cross 40 °C when the curve does, because a pass has no start time of its own: the probe waits
+    on the belt outside the oven. It ends when it has cooled to the end of the curve. None if the
+    log has no trace to show."""
+    def rises_through_40(points):
+        for (t0, c0), (t1, c1) in zip(points, points[1:]):
+            if c0 < 40 <= c1:
+                return t0 + (40 - c0) * (t1 - t0) / (c1 - c0)
+
+    curve = [(p['time_s'], p['temp_c']) for p in profile.points]
+    start = rises_through_40(curve)
+    lines = []
+    for probe_pass in passes:
+        # The stored times are rounded, so look a little before them for the last reading below 40.
+        points = [(s, c) for s, c in log['probe']
+                  if c is not None and probe_pass.start_s - 5 <= s <= probe_pass.end_s + 1]
+        crossing = rises_through_40(points)
+        if crossing is None or start is None:
+            continue
+        peak = max(range(len(points)), key=lambda i: points[i][1])
+        end = next((i for i in range(peak, len(points)) if points[i][1] <= profile.cool_c), len(points) - 1)
+        lines.append({'text': f'Pass {probe_pass.number}',
+                      'points': [[round(s - crossing + start, 1), c] for s, c in points[:end + 1]]})
+    return {'curve': curve, 'liquidus': profile.liquidus_c, 'passes': lines} if lines else None
+
+
+def _run_chart(run, log, passes):
+    """Data for partial-run-chart-js.html. Times are minutes from heat-on."""
+    start = log['heat_on_s']
+
+    def minutes(seconds):
+        return round((seconds - start) / 60, 3)
+
+    def line(points):
+        return [[minutes(s), pv] for s, pv in points]
+
+    markers = [{'x': 0, 'text': 'Heat on'}]
+    if run.ready_dt:
+        markers.append({'x': (run.ready_dt - run.heat_on_dt).total_seconds() / 60, 'text': 'Ready'})
+    markers += [{'x': minutes(r['at_s']), 'text': f"Rev {r['revision']}"}
+                for r in run.settings_snapshot.get('revisions', [])]
+    markers.append({'x': (run.heat_off_dt - run.heat_on_dt).total_seconds() / 60,
+                    'text': 'Stop' if run.end_reason == 'STOPPED' else run.get_end_reason_display()})
+    return {
+        'zones': {name: line(points) for name, points in log['zones'].items()},
+        'probe': line(log['probe']), 'markers': markers,
+        'passes': [{'from': minutes(p.start_s), 'to': minutes(p.end_s), 'text': f'Pass {p.number}'} for p in passes],
+    }
+
+
+@staff_member_required
+def run_detail(request, run_id):
+    run = get_object_or_404(ReflowRun.objects.select_related(
+        'oven__oven_type', 'profile', 'settings_version__settings', 'operator'), pk=run_id)
+    passes = sorted(run.passes.all(), key=lambda p: p.start_s)      # a late upload can be an early pass
+    for number, probe_pass in enumerate(passes, 1):
+        probe_pass.number = number
+    try:
+        with run.log_file.open('rb') as f:
+            log = read_log(f, run.oven.oven_type.zone_count)
+    except (OSError, ValueError, csv.Error):    # the file is missing, or damaged
+        log = None
+    start = log['heat_on_s'] if log else 0
+    for probe_pass in passes:
+        probe_pass.from_min = (probe_pass.start_s - start) / 60
+    return render(request, 'reflow/run_detail.html', {
+        'run': run, 'passes': passes, 'pass_table': _pass_table(passes, run.profile),
+        'pass_chart': _pass_chart(run.profile, log, passes) if run.profile and log and log['zones'] else None,
+        'chart': _run_chart(run, log, passes) if log and log['zones'] else None,
+        'zone_names': list(log['zones']) if log else [],
+        'events': [((s - start) / 60, text) for s, text in log['events']] if log else [],
+        'revisions': [{**r, 'from_min': (r['at_s'] - start) / 60}
+                      for r in run.settings_snapshot.get('revisions', [])],
+    })

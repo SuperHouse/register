@@ -3,6 +3,7 @@ import io
 import json
 import uuid
 from decimal import Decimal
+from importlib import import_module
 
 import pytest
 from django.contrib.auth import get_user_model
@@ -17,25 +18,14 @@ from django.utils import timezone
 from device.management.commands.import_data import _flush_app_data, _upgrade_legacy_records
 from reflow.models import (
     Oven, OvenSettings, OvenSettingsVersion, OvenType, ProbePass, ReflowProfile,
-    ReflowProfilePoint, ReflowProfileVersion, ReflowRun,
+    ReflowRun,
 )
 
 pytestmark = pytest.mark.django_db
 
 SVS = [180, 180, 175, 175, 170, 170, 170, 170, 160, 160, 255, 260]
 # AIM M8 no-clean, SAC305
-WINDOW = dict(
-    ramp_avg_min=1, ramp_avg_max=3, ramp_max=3, soak_min_c=150, soak_max_c=200, soak_min_s=30,
-    soak_max_s=90, tal_min_s=30, tal_max_s=90, peak_min_c=230, peak_max_c=250,
-    t40_to_peak_min_s=180, t40_to_peak_max_s=270, cool_max=4,
-)
-CURVE = [('HEAT', 0, 25), ('HEAT', 90, 150), ('SOAK', 160, 200), ('SPIKE', 225, 240), ('COOL', 300, 100)]
-
-
-def add_points(version, curve=CURVE):
-    for order, (phase, time_s, temp_c) in enumerate(curve):
-        ReflowProfilePoint.objects.create(version=version, order=order, phase=phase,
-                                          time_s=time_s, temp_c=temp_c)
+CURVE = dict(heat_c=150, heat_s=90, soak_c=200, soak_s=160, spike_c=240, spike_s=225, cool_c=100, cool_s=300)
 
 
 @pytest.fixture
@@ -51,15 +41,7 @@ def oven(r350):
 @pytest.fixture
 def profile():
     return ReflowProfile.objects.create(name='AIM M8 SAC305', paste='AIM M8 no-clean',
-                                        alloy='SAC305', liquidus_c=217)
-
-
-@pytest.fixture
-def profile_v1(profile):
-    draft = profile.get_or_create_draft(**WINDOW)
-    add_points(draft)
-    draft.save_version('From the datasheet')
-    return draft
+                                        alloy='SAC305', liquidus_c=217, **CURVE)
 
 
 @pytest.fixture
@@ -68,8 +50,8 @@ def settings_set(profile, r350):
 
 
 @pytest.fixture
-def settings_v1(settings_set, profile_v1):
-    draft = settings_set.get_or_create_draft(profile_version=profile_v1, zone_svs=SVS,
+def settings_v1(settings_set, profile):
+    draft = settings_set.get_or_create_draft(zone_svs=SVS,
                                              belt_hz=Decimal('6.0'))
     draft.save_version()
     return draft
@@ -139,96 +121,76 @@ def test_oven_api_key(oven, r350):
 
 # --- paste profiles
 
-def test_first_draft_then_save(profile):
-    assert profile.latest_version is None and profile.current_version is None
-    draft = profile.get_or_create_draft(**WINDOW)
-    assert (draft.version, draft.status) == (1, 'DRAFT')
-    assert profile.draft == draft and profile.current_version is None
-    assert profile.get_or_create_draft() == draft         # not a second draft
-    add_points(draft)
-    draft.save_version('From the datasheet')
-    draft.refresh_from_db()
-    assert (draft.status, draft.notes) == ('SAVED', 'From the datasheet')
-    assert profile.draft is None and profile.current_version == draft
-    with pytest.raises(ValidationError):
-        draft.save_version()
-
-
-def test_next_draft_is_a_copy_and_leaves_the_saved_version_alone(profile, profile_v1):
-    draft = profile.get_or_create_draft()
-    assert (draft.version, draft.status, draft.notes) == (2, 'DRAFT', '')
-    assert [(p.phase, p.time_s, p.temp_c) for p in draft.points.all()] == CURVE
-    for field, value in WINDOW.items():
-        assert getattr(draft, field) == value, field
-    draft.points.filter(order=3).update(temp_c=245)
-    assert profile_v1.points.get(order=3).temp_c == 240
-    assert profile.current_version == profile_v1          # an oven still gets v1
-    draft.save_version()
-    assert profile.current_version == draft
-
-
-def test_discarded_draft_frees_its_number(profile, profile_v1):
-    profile.get_or_create_draft().delete()
-    assert profile.latest_version == profile_v1
-    assert profile.get_or_create_draft().version == 2
-
-
-def test_database_allows_one_draft_and_one_row_per_version(profile, profile_v1):
-    profile.get_or_create_draft()
-    for version, status in [(3, 'DRAFT'), (1, 'SAVED')]:
-        with pytest.raises(IntegrityError), transaction.atomic():
-            ReflowProfileVersion.objects.create(profile=profile, version=version, status=status,
-                                                **WINDOW)
-
-
-@pytest.mark.parametrize('curve', [
-    [],
-    [('HEAT', 0, 25)],
-    [('HEAT', 5, 25), ('SPIKE', 200, 240)],               # not from 0 s
-    [('HEAT', 0, 25), ('HEAT', 90, 150), ('SOAK', 90, 200)],
-    [('HEAT', 0, 25), ('HEAT', 90, 150), ('SOAK', 80, 200)],
+@pytest.mark.parametrize('changes, field', [
+    ({'heat_s': 0}, 'heat_s'),
+    ({'soak_s': 90}, 'soak_s'),                           # no later than the heat
+    ({'cool_s': 200}, 'cool_s'),
+    ({'heat_c': 25}, 'heat_c'),
+    ({'spike_c': 200}, 'spike_c'),                        # no higher than the soak
+    ({'cool_c': 240}, 'spike_c'),
+    ({'spike_c': 401}, 'spike_c'),
+    ({'cool_s': 3601}, 'cool_s'),
+    ({'soak_c': None}, 'soak_c'),
 ])
-def test_profile_with_a_bad_curve_cannot_be_saved(profile, curve):
-    draft = profile.get_or_create_draft(**WINDOW)
-    add_points(draft, curve)
-    with pytest.raises(ValidationError):
-        draft.save_version()
-    draft.refresh_from_db()
-    assert draft.is_draft()
+def test_bad_curve(changes, field):
+    assert errors_of(ReflowProfile(name='x', paste='x', alloy='x', liquidus_c=217, **(CURVE | changes))) == {field}
 
 
-def test_profile_window_checks(profile):
-    def version(**changes):
-        return ReflowProfileVersion(profile=profile, **(WINDOW | changes))
-    version().full_clean()
-    no_soak = dict.fromkeys(ReflowProfileVersion.SOAK_FIELDS)
-    version(**no_soak).full_clean()
-    assert errors_of(version(peak_min_c=260)) == {'peak_max_c'}
-    assert errors_of(version(soak_max_s=None)) == {'soak_max_s'}
-    assert errors_of(version(cool_max=-1)) == {'cool_max'}
+def targets(**changes):
+    profile = ReflowProfile(name='x', paste='x', alloy='x', liquidus_c=217, **(CURVE | changes))
+    profile.full_clean()
+    return profile.targets()
+
+
+def test_targets_of_the_curve():
+    # 40 °C at 10.8 s, above 217 °C from 187.6 s to 237.3 s
+    assert targets() == {
+        'peak_c': 240, 'tal_s': 50, 't40_to_peak_s': 214, 'soak_s': 70, 'ramp_avg': 1.39, 'ramp_max': 1.39,
+        'cool_max': 1.87}
+
+
+def test_targets_of_unusual_curves():
+    assert targets(spike_c=210)['tal_s'] is None                 # never molten
+    assert targets(cool_c=220)['tal_s'] == 112                   # still molten at the end
+    assert targets(soak_c=150)['soak_s'] is None                 # level: no rise to time
+    assert targets(soak_c=140)['t40_to_peak_s'] == 214
+    low = targets(heat_c=35)
+    assert low['ramp_avg'] is None and low['t40_to_peak_s'] == 133        # 40 °C at 92.1 s
+
+
+# --- migration 0004, from a list of points to four phases
+
+@pytest.mark.parametrize('points, expected', [
+    ([('HEAT', 0, 25), ('HEAT', 90, 150), ('SOAK', 160, 200), ('SPIKE', 225, 240), ('COOL', 300, 100)],
+     [(90, 150), (160, 200), (225, 240), (300, 100)]),
+    ([('HEAT', 0, 25), ('HEAT', 50, 100), ('HEAT', 90, 150), ('SPIKE', 190, 250), ('COOL', 300, 100)],
+     [(90, 150), (140, 200), (190, 250), (300, 100)]),                  # two heat points, no soak
+    ([('HEAT', 0, 25)], [(60, 26), (120, 27), (180, 28), (240, 14)]),   # a draft that was just started
+    ([], [(60, 26), (120, 27), (180, 28), (240, 14)]),
+    ([('HEAT', 0, 25), ('SPIKE', 90, 240), ('SOAK', 200, 200)], [(100, 112), (200, 200), (201, 240), (261, 120)]),
+])
+def test_migration_to_four_phases(points, expected):
+    four_phases = import_module('reflow.migrations.0004_four_phase_curve').four_phases
+    ends = four_phases(points)
+    assert [ends[p] for p in ReflowProfile.PHASES] == expected
+    ReflowProfile(name='x', paste='x', alloy='x', liquidus_c=217, **{f'{p}_{u}': ends[p][i] for p in ends for i, u in enumerate('sc')}).full_clean()
 
 
 # --- oven settings
 
-def test_settings_draft_and_save(settings_set, settings_v1, profile_v1):
+def test_settings_draft_and_save(settings_set, settings_v1):
     user = get_user_model().objects.create_user(email='tuner@example.com', password='x')
     draft = settings_set.get_or_create_draft(user=user)
     assert (draft.version, draft.status, draft.source) == (2, 'DRAFT', 'REGISTER')
     assert (draft.based_on, draft.created_by_user) == (settings_v1, user)
-    assert (draft.zone_svs, draft.profile_version) == (SVS, profile_v1)
+    assert draft.zone_svs == SVS
     draft.zone_svs[10] = 250
     draft.save_version('Z11 down')
     settings_v1.refresh_from_db()
     assert settings_v1.zone_svs[10] == 255
     assert settings_set.current_version == draft
-
-
-def test_settings_keep_their_target_when_the_profile_changes(profile, settings_v1, profile_v1):
-    profile.get_or_create_draft().save_version()
-    settings_v1.refresh_from_db()
-    assert settings_v1.profile_version == profile_v1
-    with pytest.raises(ProtectedError):
-        profile_v1.delete()
+    with pytest.raises(ValidationError):
+        draft.save_version()                              # only once
 
 
 @pytest.mark.parametrize('svs', [
@@ -254,15 +216,6 @@ def test_settings_belt_range(settings_v1, hz, ok):
         assert errors_of(settings_v1) == {'belt_hz'}
 
 
-def test_settings_need_a_saved_version_of_their_own_profile(profile, settings_v1):
-    draft = profile.get_or_create_draft()
-    settings_v1.profile_version = draft
-    assert errors_of(settings_v1) == {'profile_version'}
-    other = ReflowProfile.objects.create(name='Other', paste='x', alloy='SnPb', liquidus_c=183)
-    settings_v1.profile_version = ReflowProfileVersion.objects.create(profile=other, **WINDOW)
-    assert errors_of(settings_v1) == {'profile_version'}
-
-
 def test_settings_have_one_creator(settings_v1, oven):
     settings_v1.created_by_oven = oven
     settings_v1.full_clean()
@@ -273,12 +226,12 @@ def test_settings_have_one_creator(settings_v1, oven):
         settings_v1.save()
 
 
-def test_settings_database_constraints(settings_set, settings_v1, profile_v1, r350):
+def test_settings_database_constraints(settings_set, settings_v1, profile, r350):
     settings_set.get_or_create_draft()
     for version, status in [(3, 'DRAFT'), (1, 'SAVED')]:
         with pytest.raises(IntegrityError), transaction.atomic():
             OvenSettingsVersion.objects.create(settings=settings_set, version=version, status=status,
-                                               profile_version=profile_v1, zone_svs=SVS, belt_hz=6)
+                                               zone_svs=SVS, belt_hz=6)
     with pytest.raises(IntegrityError), transaction.atomic():
         OvenSettings.objects.create(profile=settings_set.profile, oven_type=r350, name='Trial 1')
 
@@ -311,18 +264,17 @@ def test_records_behind_a_run_are_protected(run, oven, settings_v1):
 
 
 def test_probe_pass_checks(run):
-    good = dict(run=run, order=1, start_s=900, end_s=1300, peak_c=243, in_window=5, checks=6)
+    good = dict(run=run, order=1, start_s=900, end_s=1300, peak_c=243)
     ProbePass(**good).full_clean()
     assert errors_of(ProbePass(**good | {'end_s': 900})) == {'end_s'}
-    assert errors_of(ProbePass(**good | {'in_window': 7})) == {'in_window'}
 
 
 # --- admin
 
 def test_admin_pages(run, client):
-    ProbePass.objects.create(run=run, order=1, start_s=1, end_s=2, in_window=1, checks=1)
+    ProbePass.objects.create(run=run, order=1, start_s=1, end_s=2)
     client.force_login(get_user_model().objects.create_superuser(email='admin@example.com', password='x'))
-    for model in (OvenType, Oven, ReflowProfile, ReflowProfileVersion, ReflowProfilePoint,
+    for model in (OvenType, Oven, ReflowProfile,
                   OvenSettings, OvenSettingsVersion, ReflowRun, ProbePass):
         name = f'admin:reflow_{model._meta.model_name}'
         for url in (reverse(f'{name}_changelist'), reverse(f'{name}_add'),
@@ -335,8 +287,8 @@ def test_admin_pages(run, client):
 def test_export_import_round_trip(run, settings_set, settings, tmp_path, tmp_path_factory):
     assert settings.MEDIA_ROOT == str(tmp_path)           # import_data empties MEDIA_ROOT
     settings_set.get_or_create_draft()
-    ProbePass.objects.create(run=run, order=1, start_s=1, end_s=2, in_window=1, checks=1)
-    models = (OvenType, Oven, ReflowProfile, ReflowProfileVersion, ReflowProfilePoint,
+    ProbePass.objects.create(run=run, order=1, start_s=1, end_s=2)
+    models = (OvenType, Oven, ReflowProfile,
               OvenSettings, OvenSettingsVersion, ReflowRun, ProbePass)
 
     def rows():
