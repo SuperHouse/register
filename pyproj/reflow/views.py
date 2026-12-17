@@ -216,7 +216,7 @@ def profile_delete(request, profile_id):
     return _delete_page(
         request, profile, 'Delete Reflow Profile', f'Delete the profile "{profile}" with all its versions?',
         back=reverse('reflow:profile_detail', args=[profile.pk]), done=reverse('reflow:profile_list'),
-        blocked='This profile has oven settings. Delete those first.')
+        blocked='This profile has oven settings or uploaded runs. Delete the settings first. A profile with runs cannot be deleted.')
 
 
 @staff_member_required

@@ -70,7 +70,9 @@ Click **Ovens** in the sidebar to manage the ovens. Each oven has a type and its
 To make a key, edit the oven and click **Generate Key**. **Regenerate Key** replaces the key, and the
 old key stops working immediately.
 
-An oven uses its key to check operator logins and to get the saved settings for its type. See the
+An oven uses its key to check operator logins, to get the saved settings for its type, and to upload
+its runs and the settings that were saved on it. If the Register has a newer version or a draft of the
+same settings, the settings from the oven become a new set. Nothing is overwritten. See the
 [API Reference](../api/reference.md#reflow-ovens).
 
 ## Oven types

@@ -173,6 +173,7 @@ GET /api/v1/reflow/settings/{version_id}/
   "notes": "Zone 12 up 5 °C",
   "source": "REGISTER",
   "created_by": "Jane Operator",
+  "operator_email": "",
   "based_on_id": 11,
   "zone_svs": [180, 180, 175, 175, 170, 170, 170, 170, 160, 160, 255, 265],
   "belt_hz": 5.8,
@@ -210,6 +211,101 @@ GET /api/v1/reflow/settings/{version_id}/
 - `points`: each point ends its `phase`, and the first point is at 0 s.
 
 Returns `403` for a draft, and `404` for a version of another type of oven.
+
+#### Uploads from the oven
+
+All uploads are safe to repeat: `201` means that the upload was stored, and `200` means that the
+Register already had it. If an oven gets no answer, it sends the same upload again. A staff user's
+key needs `?oven_id=1`.
+
+`400` means that a value is wrong, and `message` names the field. `422` means that a field is missing
+or has the wrong type. Nothing is stored in either case.
+
+##### Settings saved on the oven
+
+```http
+POST /api/v1/reflow/settings/
+```
+
+```json
+{
+  "settings_id": 3,
+  "based_on_id": 12,
+  "profile_version_id": 4,
+  "zone_svs": [180, 180, 175, 175, 170, 170, 170, 170, 160, 160, 255, 265],
+  "belt_hz": 5.8,
+  "notes": "Zone 12 up 5 °C",
+  "operator_email": "operator@example.com"
+}
+```
+
+For a new set, give `name` in place of `settings_id`. `based_on_id` is then optional.
+
+`409` means that the Register has a newer version or a draft of the set, or that the name is in use.
+Nothing is merged or overwritten. Upload the settings again as a new set with another name.
+
+##### Runs
+
+```http
+POST /api/v1/reflow/runs/
+```
+
+`multipart/form-data` with two parts: `data` (JSON text) and `log_file` (the OpenTorch run log, CSV).
+
+```json
+{
+  "run_uuid": "6f1c2f0e-7d0a-4c43-9b51-0d2f4f0c8a11",
+  "settings_version_id": null,
+  "profile_version_id": 4,
+  "settings_snapshot": {
+    "name": "M8 draft",
+    "draft": true,
+    "zone_svs": [180, 180, 175, 175, 170, 170, 170, 170, 160, 160, 255, 260],
+    "belt_hz": 5.44,
+    "revisions": [
+      {"revision": 2, "at_s": 950.2, "belt_hz": 5.8,
+       "zone_svs": [180, 180, 175, 175, 170, 170, 170, 170, 160, 160, 255, 265]}
+    ]
+  },
+  "operator_email": "operator@example.com",
+  "started_from": "KIOSK",
+  "heat_on_dt": "2026-12-16T20:39:07+11:00",
+  "ready_dt": "2026-12-16T20:46:00+11:00",
+  "heat_off_dt": "2026-12-16T20:59:09+11:00",
+  "end_reason": "STOPPED",
+  "fault_reason": "",
+  "bus_misses": 5,
+  "passes": []
+}
+```
+
+| Field                 | Description                                                                              |
+|-----------------------|------------------------------------------------------------------------------------------|
+| `run_uuid`            | Made by the oven when the run starts                                                     |
+| `settings_version_id` | The settings version that ran, or `null` for a draft                                     |
+| `profile_version_id`  | The target curve of a draft                                                              |
+| `settings_snapshot`   | What ran: the values at heat-on, and each change of a draft (`at_s` = time in the log)   |
+| `started_from`        | `KIOSK`, `LAN` or `CLI`                                                                  |
+| `heat_on_dt`, `ready_dt`, `heat_off_dt` | With a time zone. `ready_dt` can be `null`                             |
+| `end_reason`          | `STOPPED`, `FAULT` or `NO_UI`                                                            |
+| `passes`              | The probe passes saved so far, each as below                                             |
+
+##### Probe passes saved later
+
+```http
+POST /api/v1/reflow/runs/{run_uuid}/passes/
+```
+
+```json
+{
+  "start_s": 1200.4, "end_s": 1610.7, "revision": 2,
+  "ramp_avg": 1.83, "ramp_max": 2.4, "soak_s": 84.6, "tal_s": 61.2,
+  "peak_c": 243, "t40_to_peak_s": 244.5, "cool_max": null,
+  "in_window": 5, "checks": 6
+}
+```
+
+`start_s` and `end_s` are times in the run log. A measure is `null` if the trace did not have it.
 
 ### Devices (Boards)
 

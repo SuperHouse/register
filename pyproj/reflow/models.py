@@ -373,6 +373,7 @@ class OvenSettingsVersion(Version):
                                         null=True, blank=True, related_name='+')
     created_by_oven = models.ForeignKey(Oven, on_delete=models.SET_NULL, null=True, blank=True,
                                         related_name='+')
+    operator_email = models.EmailField(blank=True)   # who saved it, if made on an oven
 
     class Meta:
         ordering = ['settings', '-version']
@@ -396,7 +397,11 @@ class OvenSettingsVersion(Version):
 
     @property
     def creator(self):
-        return self.created_by_user or self.created_by_oven
+        """Who made this version, as text."""
+        if self.source == self.REGISTER:
+            return str(self.created_by_user or '')
+        oven = self.created_by_oven.name if self.created_by_oven else ''
+        return f'{oven} ({self.operator_email})' if self.operator_email else oven
 
     def clean(self):
         errors = {}
@@ -440,7 +445,11 @@ class ReflowRun(models.Model):
     # Null for a run of a draft that was never saved as a version.
     settings_version = models.ForeignKey(OvenSettingsVersion, on_delete=models.PROTECT,
                                          null=True, blank=True, related_name='runs')
-    # What actually ran: SVs and belt speed, and for a draft its name and each revision.
+    # The target that the probe passes are judged against. Kept here as well, because a run of
+    # an unsaved draft has no settings_version. Null if the profile is gone.
+    profile_version = models.ForeignKey(ReflowProfileVersion, on_delete=models.PROTECT,
+                                        null=True, blank=True, related_name='runs')
+    # What actually ran, see schemas.SnapshotSchema.
     settings_snapshot = models.JSONField()
     operator = models.ForeignKey(django_settings.AUTH_USER_MODEL, on_delete=models.SET_NULL,
                                  null=True, blank=True, related_name='+')
@@ -463,6 +472,16 @@ class ReflowRun(models.Model):
 
     def __str__(self):
         return f'{self.oven} {self.heat_on_dt:%Y-%m-%d %H:%M}'
+
+    def clean(self):
+        errors = {}
+        if self.heat_on_dt and self.heat_off_dt:
+            if self.heat_off_dt < self.heat_on_dt:
+                errors['heat_off_dt'] = 'Heat off is before heat on.'
+            elif self.ready_dt and not self.heat_on_dt <= self.ready_dt <= self.heat_off_dt:
+                errors['ready_dt'] = 'The oven must be ready between heat on and heat off.'
+        if errors:
+            raise ValidationError(errors)
 
 
 class ProbePass(models.Model):

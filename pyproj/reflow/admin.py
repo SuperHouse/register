@@ -94,7 +94,7 @@ class ReflowRunAdmin(admin.ModelAdmin):
     list_select_related = ['oven', 'settings_version__settings__profile',
                            'settings_version__settings__oven_type']
     search_fields = ['run_uuid', 'operator_email', 'fault_reason']
-    raw_id_fields = ['settings_version', 'operator']
+    raw_id_fields = ['settings_version', 'profile_version', 'operator']
     inlines = [ProbePassInline]
 
 

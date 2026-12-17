@@ -275,7 +275,7 @@ def test_edit_and_delete_profile(staff, profile, settings_v1):
     profile.refresh_from_db()
     assert profile.name == 'M8'
     url = reverse('reflow:profile_delete', args=[profile.pk])
-    assert 'Delete those first' in messages_of(staff.post(url, follow=True))
+    assert 'Delete the settings first' in messages_of(staff.post(url, follow=True))
     staff.post(reverse('reflow:settings_delete', args=[settings_v1.settings_id]))
     staff.post(url)
     assert not ReflowProfile.objects.exists()

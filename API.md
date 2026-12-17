@@ -339,6 +339,10 @@ For a reflow oven that runs OpenTorch. An oven calls them with its own `Oven` ke
 
 A `DRAFT` is never returned, because it can still change.
 
+All uploads are safe to repeat. If an oven gets no answer, it sends the same upload again.
+
+With a staff user's key, add `?oven_id=` to an upload. Without it, the answer is `400`.
+
 #### Get Oven
 ```http
 GET /api/v1/reflow/oven/
@@ -428,6 +432,7 @@ GET /api/v1/reflow/settings/{version_id}/
   "notes": "Zone 12 up 5 °C",
   "source": "REGISTER",
   "created_by": "Jane Operator",
+  "operator_email": "",
   "based_on_id": 11,
   "zone_svs": [180, 180, 175, 175, 170, 170, 170, 170, 160, 160, 255, 265],
   "belt_hz": 5.8,
@@ -469,6 +474,142 @@ GET /api/v1/reflow/settings/{version_id}/
 - `401`: API key is missing or not valid
 - `403`: API key does not have access, or the version is still a `DRAFT`
 - `404`: Not found, or for another type of oven
+
+#### Upload Oven Settings
+```http
+POST /api/v1/reflow/settings/
+```
+
+**Description:** A settings version that was saved on the oven. It becomes a `SAVED` version at once, with the next version number and `source` `OVEN`.
+
+**Body (JSON):**
+```json
+{
+  "settings_id": 3,
+  "based_on_id": 12,
+  "profile_version_id": 4,
+  "zone_svs": [180, 180, 175, 175, 170, 170, 170, 170, 160, 160, 255, 265],
+  "belt_hz": 5.8,
+  "notes": "Zone 12 up 5 °C",
+  "operator_email": "operator@example.com"
+}
+```
+
+- For the next version of a set, give `settings_id`, and `based_on_id` = the version that the oven started from.
+- For a new set, give `name` in place of `settings_id`. `based_on_id` is then optional, and can be a version of another set.
+- `profile_version_id` must be a `SAVED` version. `notes` and `operator_email` are optional.
+
+**Response:** The new version, as in "Get Oven Settings".
+
+**Response Codes:**
+- `201`: Created
+- `200`: This upload was already received. The response is the version that it made
+- `400`: A value is out of range or does not fit. `message` names the field
+- `404`: No such set for this type of oven. It can have been deleted: upload a new set without `based_on_id`
+- `409`: `based_on_id` is not the latest saved version, the set has a draft in the Register, or the name is in use. Nothing is changed. Upload the settings as a new set with another name
+- `401`, `403`, `422`: As for "Upload Run"
+
+#### Upload Run
+```http
+POST /api/v1/reflow/runs/
+```
+
+**Description:** A run that has ended, with its log. The run always belongs to the calling oven.
+
+**Body (`multipart/form-data`):**
+- `data`: JSON text, see below
+- `log_file`: The OpenTorch run log (CSV, at most 50 MB)
+
+```json
+{
+  "run_uuid": "6f1c2f0e-7d0a-4c43-9b51-0d2f4f0c8a11",
+  "settings_version_id": null,
+  "profile_version_id": 4,
+  "settings_snapshot": {
+    "name": "M8 draft",
+    "draft": true,
+    "zone_svs": [180, 180, 175, 175, 170, 170, 170, 170, 160, 160, 255, 260],
+    "belt_hz": 5.44,
+    "revisions": [
+      {"revision": 2, "at_s": 950.2, "belt_hz": 5.8,
+       "zone_svs": [180, 180, 175, 175, 170, 170, 170, 170, 160, 160, 255, 265]}
+    ]
+  },
+  "operator_email": "operator@example.com",
+  "started_from": "KIOSK",
+  "heat_on_dt": "2026-12-16T20:39:07+11:00",
+  "ready_dt": "2026-12-16T20:46:00+11:00",
+  "heat_off_dt": "2026-12-16T20:59:09+11:00",
+  "end_reason": "STOPPED",
+  "fault_reason": "",
+  "bus_misses": 5,
+  "passes": []
+}
+```
+
+- `run_uuid`: Made by the oven when the run starts.
+- `settings_version_id`: The version that ran, or `null` for a draft. Upload new settings before the runs that used them. If the version was deleted in the Register, the run is stored without it.
+- `profile_version_id`: The target curve of a draft. Not used if there is a `settings_version_id`.
+- `settings_snapshot`: What ran. `zone_svs` and `belt_hz` are the values at heat-on. `revisions` has one entry per change of a draft during the run, with `at_s` = `elapsed_s` in the log.
+- `started_from`: `KIOSK`, `LAN` or `CLI`. `end_reason`: `STOPPED`, `FAULT` or `NO_UI`.
+- Times must have a time zone. `heat_off_dt` can't be before `heat_on_dt`, and `ready_dt` (or `null`) must be between them.
+- `fault_reason` is cut to 255 characters.
+- `passes`: The probe passes saved so far, each as in "Upload Probe Pass".
+
+**Response:**
+```json
+{
+  "id": 31,
+  "run_uuid": "6f1c2f0e-7d0a-4c43-9b51-0d2f4f0c8a11",
+  "settings_version_id": null,
+  "profile_version_id": 4,
+  "uploaded_dt": "2026-12-16T10:15:00Z",
+  "passes": []
+}
+```
+
+**Response Codes:**
+- `201`: Created
+- `200`: The Register already has this `run_uuid` from this oven. Nothing is changed, and the response is the existing run
+- `400`: A value is wrong, or `log_file` is not a run log. Nothing is stored
+- `401`: API key is missing or not valid
+- `403`: API key does not have access
+- `422`: A field is missing or has the wrong type
+
+**Example:**
+```bash
+curl -H "X-API-Key: your-oven-key" -F "data=<run.json" -F "log_file=@run.csv" \
+  https://example.com/api/v1/reflow/runs/
+```
+
+#### Upload Probe Pass
+```http
+POST /api/v1/reflow/runs/{run_uuid}/passes/
+```
+
+**Description:** A probe pass that the operator saved after the run was uploaded.
+
+**Body (JSON):**
+```json
+{
+  "start_s": 1200.4, "end_s": 1610.7, "revision": 2,
+  "ramp_avg": 1.83, "ramp_max": 2.4, "soak_s": 84.6, "tal_s": 61.2,
+  "peak_c": 243, "t40_to_peak_s": 244.5, "cool_max": null,
+  "in_window": 5, "checks": 6
+}
+```
+
+- `start_s` and `end_s`: `elapsed_s` in the run log.
+- A measure is `null` if the trace did not have it. The Register rounds rates to 2 decimals, and all other values to whole numbers.
+
+**Response:** `id`, `order`, `start_s`, `end_s` and `revision` of the pass.
+
+**Response Codes:**
+- `201`: Created
+- `200`: The run already has a pass with this start and end. Nothing is changed
+- `400`: A value is wrong
+- `404`: This oven has not uploaded this run
+- `401`, `403`, `422`: As for "Upload Run"
 
 ### Device Endpoints
 

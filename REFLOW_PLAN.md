@@ -1,6 +1,6 @@
 # Reflow Plan
 
-**Status: steps 1 to 3 of 5 done (2026-12-16): register#168, the models, register#169, the staff pages, and register#170, the oven key and settings sync (read). Next: register#171. Issues register#168 to register#172.** The models, API and pages Register needs so that
+**Status: steps 1 to 4 of 5 done (2026-12-16): register#168, the models, register#169, the staff pages, register#170, the oven key and settings sync (read), and register#171, the uploads. Next: register#172. Issues register#168 to register#172.** The models, API and pages Register needs so that
 a reflow oven running OpenTorch can work as a satellite device of Register, in the same way as a
 Testomatic tester. The oven side is planned in the OpenTorch project
 (`~/Dropbox/SuperHouse/Projects/OPENTORCH/replacement-plan.md`, sections "Register integration",
@@ -160,6 +160,7 @@ One version of the SVs and belt speed. Same versioning as `TestSuite`.
 | `based_on`        | FK → self, `SET_NULL`, null                  | The version a version from the oven started from; null for a draft imported from a TOML file |
 | `created_by_user` | FK → `User`, `SET_NULL`, null                | Same rule as `CreatedByMixin`: at most one creator is set                             |
 | `created_by_oven` | FK → `Oven`, `SET_NULL`, null                |                                                                                       |
+| `operator_email`  | `EmailField`, blank                          | Who saved it, for a version made on an oven (added in register#171)                   |
 
 #### `ReflowRun`
 
@@ -170,6 +171,7 @@ One run uploaded from an oven.
 | `oven`              | FK → `Oven`, `PROTECT`                       | `related_name='runs'`                                                       |
 | `run_uuid`          | `UUIDField`                                  | Made by the oven. `UniqueConstraint(['oven', 'run_uuid'])`                  |
 | `settings_version`  | FK → `OvenSettingsVersion`, `PROTECT`, null  | Null for a run of a draft that was never saved                              |
+| `profile_version`   | FK → `ReflowProfileVersion`, `PROTECT`, null | The target of the probe passes; also set for a draft run (added in register#171) |
 | `settings_snapshot` | `JSONField`                                  | What actually ran: SVs, belt speed, and for a draft its name and each revision with its time |
 | `operator`          | FK → `User`, `SET_NULL`, null                |                                                                             |
 | `operator_email`    | `EmailField`                                 | Kept if the user is later deleted                                           |
@@ -263,6 +265,25 @@ endpoints, for testing.
    This is enough for the oven to log in and sync profiles.
 4. register#171: settings upload, run upload, passes upload.
 5. register#172: run pages.
+
+### Decided while building step 4 (register#171, 2026-12-16)
+
+- **The settings upload is repeat-safe too.** Without this, a lost answer would make the retry a
+  `409`, and the oven would then save a second copy as a new set. A version of the same set from the
+  same oven, with the same `based_on` and the same values, is a repeat and gets `200`.
+- **`ReflowRun.profile_version` (new field):** a run of an unsaved draft has no settings version, so
+  without it nothing says which window its probe passes belong to, or which profile it ran.
+- **`OvenSettingsVersion.operator_email` (new field):** the creator of an uploaded version is the
+  oven (a version has only one creator), and this is the person.
+- **`settings_snapshot` has a fixed form** (`SnapshotSchema`): name, draft, SVs and belt at heat-on,
+  and the revisions with their time in the log. register#172 can rely on it.
+- **A run is not refused because its settings or profile version was deleted in Register.** It is
+  stored without the link. A version that exists but is a draft or for another type is `400`.
+- **Passes:** the same start and end is the same pass. `order` is by time for the passes sent with a
+  run, then in order of arrival.
+- **Run logs** must start with OpenTorch's CSV header, and be at most 50 MB (a 33-minute run is
+  0.5 MB). Repeats and failed uploads leave no files behind.
+- **A staff user's key** needs `?oven_id=` for uploads, as for `reflow/oven/`.
 
 ### Decided while building step 3 (register#170, 2026-12-16)
 
