@@ -5,40 +5,40 @@
 {% endblock title %}
 
 {% block h1 %}
-    Reflow Profiles
+    Reflow
 {% endblock h1 %}
 
 {% block content %}
-    <p class="text-body-secondary">
-        A reflow profile is the temperature curve that a solder paste needs, from its datasheet. Each profile also has the
-        oven settings that give that curve on a type of oven.
-    </p>
+    {% include "reflow/partial-reflow-tabs.html" with tab="profiles" %}
 
-    <div class="card">
-        <div class="card-body overflow-x-auto">
-            <table class="table table-striped align-middle">
-                <thead>
-                    <tr class="highlight">
-                        <th>Name</th>
-                        <th>Paste</th>
-                        <th>Alloy</th>
-                        <th>Oven Settings</th>
+    <div class="tab-panel overflow-x-auto mb-4">
+        <p class="text-body-secondary">
+            A reflow profile is the temperature curve that a solder paste needs, from its datasheet. Each profile also has the
+            oven settings that give that curve on a type of oven.
+        </p>
+
+        <table class="table table-striped align-middle">
+            <thead>
+                <tr class="highlight">
+                    <th>Name</th>
+                    <th>Paste</th>
+                    <th>Alloy</th>
+                    <th>Oven Settings</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for profile in profiles %}
+                    <tr>
+                        <td><a href="{% url 'reflow:profile_detail' profile.pk %}">{{ profile.name }}</a></td>
+                        <td>{{ profile.paste }}</td>
+                        <td>{{ profile.alloy }}</td>
+                        <td>{% for s in profile.oven_settings.all %}{{ s.name }} ({{ s.oven_type }}){% if not forloop.last %}, {% endif %}{% empty %}&mdash;{% endfor %}</td>
                     </tr>
-                </thead>
-                <tbody>
-                    {% for profile in profiles %}
-                        <tr>
-                            <td><a href="{% url 'reflow:profile_detail' profile.pk %}">{{ profile.name }}</a></td>
-                            <td>{{ profile.paste }}</td>
-                            <td>{{ profile.alloy }}</td>
-                            <td>{% for s in profile.oven_settings.all %}{{ s.name }} ({{ s.oven_type }}){% if not forloop.last %}, {% endif %}{% empty %}&mdash;{% endfor %}</td>
-                        </tr>
-                    {% empty %}
-                        <tr><td colspan="4"><i>There are no reflow profiles yet.</i></td></tr>
-                    {% endfor %}
-                </tbody>
-            </table>
-            <a href="{% url 'reflow:profile_add' %}" class="btn btn-primary">Add Profile</a>
-        </div>
+                {% empty %}
+                    <tr><td colspan="4"><i>There are no reflow profiles yet.</i></td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+        <a href="{% url 'reflow:profile_add' %}" class="btn btn-primary">Add Profile</a>
     </div>
 {% endblock content %}

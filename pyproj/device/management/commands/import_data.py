@@ -21,14 +21,14 @@ def _flush_app_data(include_users=False):
     from easy_thumbnails.models import Source, Thumbnail
     from testing.models import ManualCheck, Tester, TestModule, TestModuleType, TestStep, TestSuite
     from project.models import Project
-    from reflow.models import Oven, OvenSettings, OvenSettingsVersion, OvenType, ProbePass, ReflowProfile, ReflowRun
+    from reflow.models import Oven, OvenSettings, OvenSettingsVersion, OvenType, ProbePass, ReflowProfile, ReflowSession
 
     if include_users:
         from django.contrib.auth import get_user_model
         get_user_model().objects.all().delete()
 
     ProbePass.objects.all().delete()
-    ReflowRun.objects.all().delete()
+    ReflowSession.objects.all().delete()
     OvenSettingsVersion.objects.all().delete()
     OvenSettings.objects.all().delete()
     ReflowProfile.objects.all().delete()
@@ -81,6 +81,7 @@ def _upgrade_legacy_records(data):
 
     Covers device migration 0039 (issue #140): DesignAsset.asset_type FUSION became
     CAD_PROJECT, and each design that had one got Design.cad_tool = FUSION.
+    Also reflow migration 0006, which renamed ReflowRun to ReflowSession.
     """
     fusion_design_pks = set()
     for obj in data:
@@ -91,6 +92,16 @@ def _upgrade_legacy_records(data):
     for obj in data:
         if obj['model'] == 'device.design' and obj['pk'] in fusion_design_pks and not obj['fields'].get('cad_tool'):
             obj['fields']['cad_tool'] = 'FUSION'
+
+    # reflow 0006: a ReflowRun became a ReflowSession.
+    for obj in data:
+        fields = obj['fields']
+        if obj['model'] == 'reflow.reflowrun':
+            obj['model'] = 'reflow.reflowsession'
+            if 'run_uuid' in fields:
+                fields['session_uuid'] = fields.pop('run_uuid')
+        elif obj['model'] == 'reflow.probepass' and 'run' in fields:
+            fields['session'] = fields.pop('run')
 
     # reflow 0002 created the Torch R350 oven type. The flush deletes it, and an archive from
     # before the reflow app has no copy to load, so add it.

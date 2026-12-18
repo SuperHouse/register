@@ -14,7 +14,7 @@ Only staff users can see or edit reflow profiles.
 
 ## Adding a profile
 
-1. Click **Reflow Profiles** in the sidebar, then click **Add Profile**.
+1. Click **Reflow** in the sidebar. On the **Profiles** tab, click **Add Profile**.
 2. Enter the name, the paste, the alloy and the liquidus temperature (217 °C for SAC305).
 3. Enter a temperature and a time for each phase of the target curve: **Heat**, **Soak**, **Spike**
    and **Cool**. The temperature is that of the board at the end of the phase. The time is when the
@@ -26,7 +26,7 @@ Each time must be later than the one before it, and the spike must be the highes
 The profile page shows the curve, and the time above liquidus and the time from 40 °C to the peak that
 it gives. Compare them with the paste datasheet.
 
-To change a profile, click **Edit**. The Register keeps no old versions of a profile. Runs that are
+To change a profile, click **Edit**. The Register keeps no old versions of a profile. Sessions that are
 already in the Register are then compared with the changed curve.
 
 ## Adding oven settings
@@ -57,15 +57,15 @@ and by whom.
 
 ## Ovens
 
-Click **Ovens** in the sidebar to manage the ovens. Each oven has a type and its own API key.
+Click **Reflow** in the sidebar, then the **Ovens** tab, to manage the ovens. Each oven has a type and its own API key.
 
 To make a key, edit the oven and click **Generate Key**. **Regenerate Key** replaces the key, and the
 old key stops working immediately.
 
 An oven uses its key to check operator logins, to get the saved settings for its type, and to upload
-its runs and the settings that were saved on it. If the Register has a newer version or a draft of the
+its sessions and the settings that were saved on it. If the Register has a newer version or a draft of the
 same settings, the settings from the oven become a new set. Nothing is overwritten. See
-[Reflow Runs](reflow-runs.md) and the
+[Reflow Log](reflow-log.md) and the
 [API Reference](../api/reference.md#reflow-ovens).
 
 ## Oven types

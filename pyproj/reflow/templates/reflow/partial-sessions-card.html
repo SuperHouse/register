@@ -1,0 +1,8 @@
+{# The latest sessions of an oven or a settings version (views._sessions_card). #}
+<div class="card mt-3">
+    <div class="card-body overflow-x-auto">
+        <h5 class="card-title">Sessions</h5>
+        {% include "reflow/partial-sessions.html" %}
+        {% if session_count > sessions|length %}<a href="{% url 'reflow:session_list' %}?{{ sessions_query }}">Show all {{ session_count }} sessions</a>{% endif %}
+    </div>
+</div>

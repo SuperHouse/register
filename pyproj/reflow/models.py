@@ -359,26 +359,29 @@ class OvenSettingsVersion(Version):
             raise ValidationError(errors)
 
 
-def run_log_path(instance, filename):
-    return f'reflow_runs/{instance.oven_id}/{instance.run_uuid}.csv'
+def session_log_path(instance, filename):
+    return f'reflow_sessions/{instance.oven_id}/{instance.session_uuid}.csv'
 
 
-class ReflowRun(models.Model):
-    """One run, uploaded by an oven after it ended."""
+run_log_path = session_log_path     # the name that migration 0001 uses
+
+
+class ReflowSession(models.Model):
+    """One session, uploaded by an oven after it ended."""
 
     STARTED_FROM_CHOICES = [('KIOSK', 'Touchscreen'), ('LAN', 'Browser'), ('CLI', 'Command line')]
     END_REASON_CHOICES = [('STOPPED', 'Stopped'), ('FAULT', 'Fault'), ('NO_UI', 'No open UI')]
 
-    oven = models.ForeignKey(Oven, on_delete=models.PROTECT, related_name='runs')
+    oven = models.ForeignKey(Oven, on_delete=models.PROTECT, related_name='sessions')
     # Made by the oven, so that a repeated upload is recognised.
-    run_uuid = models.UUIDField()
-    # Null for a run of a draft that was never saved as a version.
+    session_uuid = models.UUIDField()
+    # Null for a session of a draft that was never saved as a version.
     settings_version = models.ForeignKey(OvenSettingsVersion, on_delete=models.PROTECT,
-                                         null=True, blank=True, related_name='runs')
-    # The probe passes are compared with its curve. Kept here as well, because a run of an unsaved
+                                         null=True, blank=True, related_name='sessions')
+    # The probe passes are compared with its curve. Kept here as well, because a session of an unsaved
     # draft has no settings_version. Null if the profile was deleted before the upload.
     profile = models.ForeignKey(ReflowProfile, on_delete=models.PROTECT,
-                                null=True, blank=True, related_name='runs')
+                                null=True, blank=True, related_name='sessions')
     # What actually ran, see schemas.SnapshotSchema.
     settings_snapshot = models.JSONField()
     operator = models.ForeignKey(django_settings.AUTH_USER_MODEL, on_delete=models.SET_NULL,
@@ -391,13 +394,13 @@ class ReflowRun(models.Model):
     end_reason = models.CharField(max_length=10, choices=END_REASON_CHOICES)
     fault_reason = models.CharField(max_length=255, blank=True)
     bus_misses = models.PositiveIntegerField(default=0)
-    log_file = models.FileField(upload_to=run_log_path)     # staff only, see conf/media.py
+    log_file = models.FileField(upload_to=session_log_path)     # staff only, see conf/media.py
     uploaded_dt = models.DateTimeField(auto_now_add=True)
 
     class Meta:
         ordering = ['-heat_on_dt']
         constraints = [
-            models.UniqueConstraint(fields=['oven', 'run_uuid'], name='unique_reflow_run_per_oven'),
+            models.UniqueConstraint(fields=['oven', 'session_uuid'], name='unique_reflow_session_per_oven'),
         ]
 
     def __str__(self):
@@ -434,10 +437,10 @@ class ProbePass(models.Model):
     the measures of OpenTorch's profile_report.py. A measure is null if the trace didn't have
     it (e.g. it never reached liquidus)."""
 
-    run = models.ForeignKey(ReflowRun, on_delete=models.CASCADE, related_name='passes')
+    session = models.ForeignKey(ReflowSession, on_delete=models.CASCADE, related_name='passes')
     order = models.PositiveSmallIntegerField(default=0)
-    start_s = models.PositiveIntegerField('start in the run log (s)')
-    end_s = models.PositiveIntegerField('end in the run log (s)')
+    start_s = models.PositiveIntegerField('start in the session log (s)')
+    end_s = models.PositiveIntegerField('end in the session log (s)')
     revision = models.PositiveSmallIntegerField('draft revision', null=True, blank=True)
     ramp_avg = models.DecimalField(max_digits=5, decimal_places=2, null=True, blank=True)
     ramp_max = models.DecimalField(max_digits=5, decimal_places=2, null=True, blank=True)
@@ -447,7 +450,7 @@ class ProbePass(models.Model):
     t40_to_peak_s = models.PositiveSmallIntegerField(null=True, blank=True)
     cool_max = models.DecimalField(max_digits=5, decimal_places=2, null=True, blank=True)
 
-    # How the run page shows them: label, unit and field. ReflowProfile.targets() has the
+    # How the session page shows them: label, unit and field. ReflowProfile.targets() has the
     # target for each.
     MEASURES = [
         ('Peak', '°C', 'peak_c'),
@@ -464,7 +467,7 @@ class ProbePass(models.Model):
         verbose_name_plural = 'probe passes'
 
     def __str__(self):
-        return f'{self.run} pass {self.order}'
+        return f'{self.session} pass {self.order}'
 
     def clean(self):
         if self.start_s is not None and self.end_s is not None and self.end_s <= self.start_s:

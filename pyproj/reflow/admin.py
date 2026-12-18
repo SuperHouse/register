@@ -4,7 +4,7 @@ from django.contrib import admin
 
 from .models import (
     Oven, OvenSettings, OvenSettingsVersion, OvenType, ProbePass, ReflowProfile,
-    ReflowRun,
+    ReflowSession,
 )
 
 
@@ -49,18 +49,18 @@ class ProbePassInline(admin.TabularInline):
     extra = 0
 
 
-@admin.register(ReflowRun)
-class ReflowRunAdmin(admin.ModelAdmin):
+@admin.register(ReflowSession)
+class ReflowSessionAdmin(admin.ModelAdmin):
     list_display = ['oven', 'heat_on_dt', 'settings_version', 'end_reason', 'operator_email']
     list_filter = ['oven', 'end_reason']
     list_select_related = ['oven', 'settings_version__settings__profile',
                            'settings_version__settings__oven_type']
-    search_fields = ['run_uuid', 'operator_email', 'fault_reason']
+    search_fields = ['session_uuid', 'operator_email', 'fault_reason']
     raw_id_fields = ['settings_version', 'profile', 'operator']
     inlines = [ProbePassInline]
 
 
 @admin.register(ProbePass)
 class ProbePassAdmin(admin.ModelAdmin):
-    list_display = ['run', 'order', 'peak_c', 'tal_s', 't40_to_peak_s']
-    list_select_related = ['run__oven']
+    list_display = ['session', 'order', 'peak_c', 'tal_s', 't40_to_peak_s']
+    list_select_related = ['session__oven']

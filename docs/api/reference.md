@@ -231,17 +231,17 @@ For a new set, give `name` in place of `settings_id`. `based_on_id` is then opti
 `409` means that the Register has a newer version or a draft of the set, or that the name is in use.
 Nothing is merged or overwritten. Upload the settings again as a new set with another name.
 
-##### Runs
+##### Sessions
 
 ```http
-POST /api/v1/reflow/runs/
+POST /api/v1/reflow/sessions/
 ```
 
-`multipart/form-data` with two parts: `data` (JSON text) and `log_file` (the OpenTorch run log, CSV).
+`multipart/form-data` with two parts: `data` (JSON text) and `log_file` (the OpenTorch session log, CSV).
 
 ```json
 {
-  "run_uuid": "6f1c2f0e-7d0a-4c43-9b51-0d2f4f0c8a11",
+  "session_uuid": "6f1c2f0e-7d0a-4c43-9b51-0d2f4f0c8a11",
   "settings_version_id": null,
   "profile_id": 2,
   "settings_snapshot": {
@@ -266,21 +266,21 @@ POST /api/v1/reflow/runs/
 }
 ```
 
-| Field                 | Description                                                                              |
-|-----------------------|------------------------------------------------------------------------------------------|
-| `run_uuid`            | Made by the oven when the run starts                                                     |
-| `settings_version_id` | The settings version that ran, or `null` for a draft                                     |
-| `profile_id`          | The paste profile of a draft                                                             |
-| `settings_snapshot`   | What ran: the values at heat-on, and each change of a draft (`at_s` = time in the log)   |
-| `started_from`        | `KIOSK`, `LAN` or `CLI`                                                                  |
-| `heat_on_dt`, `ready_dt`, `heat_off_dt` | With a time zone. `ready_dt` can be `null`                             |
-| `end_reason`          | `STOPPED`, `FAULT` or `NO_UI`                                                            |
-| `passes`              | The probe passes saved so far, each as below                                             |
+| Field                                   | Description                                                                            |
+|-----------------------------------------|----------------------------------------------------------------------------------------|
+| `session_uuid`                          | Made by the oven when the session starts                                               |
+| `settings_version_id`                   | The settings version that ran, or `null` for a draft                                   |
+| `profile_id`                            | The paste profile of a draft                                                           |
+| `settings_snapshot`                     | What ran: the values at heat-on, and each change of a draft (`at_s` = time in the log) |
+| `started_from`                          | `KIOSK`, `LAN` or `CLI`                                                                |
+| `heat_on_dt`, `ready_dt`, `heat_off_dt` | With a time zone. `ready_dt` can be `null`                                             |
+| `end_reason`                            | `STOPPED`, `FAULT` or `NO_UI`                                                          |
+| `passes`                                | The probe passes saved so far, each as below                                           |
 
 ##### Probe passes saved later
 
 ```http
-POST /api/v1/reflow/runs/{run_uuid}/passes/
+POST /api/v1/reflow/sessions/{session_uuid}/passes/
 ```
 
 ```json
@@ -291,7 +291,7 @@ POST /api/v1/reflow/runs/{run_uuid}/passes/
 }
 ```
 
-`start_s` and `end_s` are times in the run log. A measure is `null` if the trace did not have it.
+`start_s` and `end_s` are times in the session log. A measure is `null` if the trace did not have it.
 
 ### Devices (Boards)
 

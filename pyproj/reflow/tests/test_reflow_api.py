@@ -9,7 +9,7 @@ from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import Client
 
 from reflow.models import (
-    Oven, OvenSettings, OvenSettingsVersion, OvenType, ProbePass, ReflowProfile, ReflowRun,
+    Oven, OvenSettings, OvenSettingsVersion, OvenType, ProbePass, ReflowProfile, ReflowSession,
 )
 
 pytestmark = pytest.mark.django_db
@@ -89,7 +89,7 @@ def test_oven_key_is_accepted_only_on_the_oven_routes(oven):
                         accepted.add((*operation.methods, path))
     assert accepted == {('POST', 'auth/verify/'), ('GET', 'reflow/oven/'), ('GET', 'reflow/settings/'),
                         ('GET', 'reflow/settings/{version_id}/'), ('POST', 'reflow/settings/'),
-                        ('POST', 'reflow/runs/'), ('POST', 'reflow/runs/{run_uuid}/passes/')}
+                        ('POST', 'reflow/sessions/'), ('POST', 'reflow/sessions/{session_uuid}/passes/')}
     for path in ('clients/', 'designs/', 'test-suites/', 'test-endpoint/'):
         response = api_get(oven.api_key, f'/api/v1/{path}')
         assert response.status_code == 401, path
@@ -308,9 +308,9 @@ def test_oven_cannot_upload_to_another_types_settings(oven, staff, profile, smal
     assert post_json(oven.api_key, SETTINGS, data).status_code == 400
 
 
-# --- POST reflow/runs/
+# --- POST reflow/sessions/
 
-RUNS = '/api/v1/reflow/runs/'
+SESSIONS = '/api/v1/reflow/sessions/'
 LOG = b'time,elapsed_s,state,device,pv,out,sv,note\n20:38:58.800,2.7,idle,Z1,77,100,100,\n'
 PASS = {'start_s': 1200.4, 'end_s': 1610.7, 'ramp_avg': 1.8333333, 'ramp_max': 2.4, 'soak_s': 84.6,
         'tal_s': 61.2, 'peak_c': 243.0, 't40_to_peak_s': 244.5001, 'cool_max': None}
@@ -326,86 +326,86 @@ def files_in(media):
     return sorted(str(p.relative_to(media)) for p in Path(media).rglob('*') if p.is_file())
 
 
-def run_upload(**changes):
+def session_upload(**changes):
     return {
-        'run_uuid': '6f1c2f0e-7d0a-4c43-9b51-0d2f4f0c8a11', 'operator_email': 'Staff@example.com',
+        'session_uuid': '6f1c2f0e-7d0a-4c43-9b51-0d2f4f0c8a11', 'operator_email': 'Staff@example.com',
         'started_from': 'KIOSK', 'heat_on_dt': '2026-12-16T20:39:07+11:00', 'ready_dt': '2026-12-16T20:46:00+11:00',
         'heat_off_dt': '2026-12-16T20:59:09+11:00', 'end_reason': 'STOPPED', 'bus_misses': 5,
         'settings_snapshot': {'name': 'Trial 1', 'zone_svs': SVS, 'belt_hz': 5.44}, **changes}
 
 
-def post_run(key, data, log=LOG, url=RUNS):
+def post_session(key, data, log=LOG, url=SESSIONS):
     body = {'data': json.dumps(data)}
     if log is not None:
-        body['log_file'] = SimpleUploadedFile('../run.csv', log)
+        body['log_file'] = SimpleUploadedFile('../session.csv', log)
     return Client().post(url, body, headers={'X-API-Key': key})
 
 
-def test_upload_run(media, oven, staff, v1, profile):
+def test_upload_session(media, oven, staff, v1, profile):
     late = {**PASS, 'start_s': 2000, 'end_s': 2400}
-    response = post_run(oven.api_key, run_upload(settings_version_id=v1.pk, passes=[late, PASS]))
+    response = post_session(oven.api_key, session_upload(settings_version_id=v1.pk, passes=[late, PASS]))
     assert response.status_code == 201
-    run = ReflowRun.objects.get()
-    assert response.json()['id'] == run.pk and response.json()['settings_version_id'] == v1.pk
-    assert (run.oven, run.settings_version, run.profile, run.operator) == (oven, v1, profile, staff)
-    assert run.heat_on_dt.isoformat() == '2026-12-16T09:39:07+00:00'
-    assert run.settings_snapshot == {
+    session = ReflowSession.objects.get()
+    assert response.json()['id'] == session.pk and response.json()['settings_version_id'] == v1.pk
+    assert (session.oven, session.settings_version, session.profile, session.operator) == (oven, v1, profile, staff)
+    assert session.heat_on_dt.isoformat() == '2026-12-16T09:39:07+00:00'
+    assert session.settings_snapshot == {
         'name': 'Trial 1', 'draft': False, 'zone_svs': SVS, 'belt_hz': 5.44, 'revisions': []}
-    assert run.log_file.read() == LOG
-    assert files_in(media) == [f'reflow_runs/{oven.pk}/{run.run_uuid}.csv']
-    first, second = run.passes.all()
+    assert session.log_file.read() == LOG
+    assert files_in(media) == [f'reflow_sessions/{oven.pk}/{session.session_uuid}.csv']
+    first, second = session.passes.all()
     assert (first.order, first.start_s, second.order, second.start_s) == (1, 1200, 2, 2000)
     assert (first.ramp_avg, first.soak_s, first.peak_c, first.cool_max) == (Decimal('1.83'), 85, 243, None)
 
 
-def test_upload_draft_run(media, oven, profile):
+def test_upload_draft_session(media, oven, profile):
     revision = {'revision': 2, 'at_s': 950.2, 'zone_svs': NEW_SVS, 'belt_hz': 5.8}
-    data = run_upload(profile_id=profile.pk, operator_email='gone@example.com', settings_snapshot={
+    data = session_upload(profile_id=profile.pk, operator_email='gone@example.com', settings_snapshot={
         'name': 'M8 draft', 'draft': True, 'zone_svs': SVS, 'belt_hz': 5.44, 'revisions': [revision]})
-    assert post_run(oven.api_key, data).status_code == 201
-    run = ReflowRun.objects.get()
-    assert (run.settings_version, run.profile, run.operator) == (None, profile, None)
-    assert run.operator_email == 'gone@example.com'
-    assert run.settings_snapshot['revisions'] == [revision]
+    assert post_session(oven.api_key, data).status_code == 201
+    session = ReflowSession.objects.get()
+    assert (session.settings_version, session.profile, session.operator) == (None, profile, None)
+    assert session.operator_email == 'gone@example.com'
+    assert session.settings_snapshot['revisions'] == [revision]
 
 
-def test_repeated_run_changes_nothing(media, oven, v1):
-    first = post_run(oven.api_key, run_upload(settings_version_id=v1.pk, passes=[PASS])).json()
-    repeat = post_run(oven.api_key, run_upload(end_reason='FAULT'), log=LOG + b'more')
+def test_repeated_session_changes_nothing(media, oven, v1):
+    first = post_session(oven.api_key, session_upload(settings_version_id=v1.pk, passes=[PASS])).json()
+    repeat = post_session(oven.api_key, session_upload(end_reason='FAULT'), log=LOG + b'more')
     assert (repeat.status_code, repeat.json()) == (200, first)
-    run = ReflowRun.objects.get()
-    assert run.end_reason == 'STOPPED' and run.log_file.read() == LOG and run.passes.count() == 1
+    session = ReflowSession.objects.get()
+    assert session.end_reason == 'STOPPED' and session.log_file.read() == LOG and session.passes.count() == 1
     assert len(files_in(media)) == 1
 
 
-def test_run_uploaded_twice_at_once(media, oven, monkeypatch):
-    """The second request looks for the run before the first has saved it."""
+def test_session_uploaded_twice_at_once(media, oven, monkeypatch):
+    """The second request looks for the session before the first has saved it."""
     from reflow import api
-    build = api._build_run
+    build = api._build_session
 
     def build_while_another_saves(*args):
-        run = build(*args)
+        session = build(*args)
         other = build(*args)
         other.save()
-        return run
-    monkeypatch.setattr(api, '_build_run', build_while_another_saves)
-    assert post_run(oven.api_key, run_upload()).status_code == 200
-    assert ReflowRun.objects.count() == 1
-    assert files_in(media) == [f'reflow_runs/{oven.pk}/{ReflowRun.objects.get().run_uuid}.csv']
+        return session
+    monkeypatch.setattr(api, '_build_session', build_while_another_saves)
+    assert post_session(oven.api_key, session_upload()).status_code == 200
+    assert ReflowSession.objects.count() == 1
+    assert files_in(media) == [f'reflow_sessions/{oven.pk}/{ReflowSession.objects.get().session_uuid}.csv']
 
 
-def test_run_belongs_to_the_calling_oven(media, oven, r350, staff):
+def test_session_belongs_to_the_calling_oven(media, oven, r350, staff):
     other = Oven.objects.create(name='Reflow 2', oven_type=r350)
     other.regenerate_api_key()
-    assert post_run(oven.api_key, run_upload(), url=f'{RUNS}?oven_id={other.pk}').status_code == 201
-    assert ReflowRun.objects.get().oven == oven
-    run_passes = f"{RUNS}{run_upload()['run_uuid']}/passes/"
-    assert post_json(other.api_key, run_passes, PASS).status_code == 404
-    assert post_run(other.api_key, run_upload()).status_code == 201     # its own run, by chance the same id
-    assert post_run(staff.api_key, run_upload()).status_code == 400
-    assert post_run(staff.api_key, run_upload(run_uuid=str(uuid.uuid4())),
-                    url=f'{RUNS}?oven_id={other.pk}').status_code == 201
-    assert other.runs.count() == 2 and oven.runs.count() == 1
+    assert post_session(oven.api_key, session_upload(), url=f'{SESSIONS}?oven_id={other.pk}').status_code == 201
+    assert ReflowSession.objects.get().oven == oven
+    session_passes = f"{SESSIONS}{session_upload()['session_uuid']}/passes/"
+    assert post_json(other.api_key, session_passes, PASS).status_code == 404
+    assert post_session(other.api_key, session_upload()).status_code == 201     # its own session, by chance the same id
+    assert post_session(staff.api_key, session_upload()).status_code == 400
+    assert post_session(staff.api_key, session_upload(session_uuid=str(uuid.uuid4())),
+                    url=f'{SESSIONS}?oven_id={other.pk}').status_code == 201
+    assert other.sessions.count() == 2 and oven.sessions.count() == 1
 
 
 @pytest.mark.parametrize('changes, field', [
@@ -419,76 +419,76 @@ def test_run_belongs_to_the_calling_oven(media, oven, r350, staff):
     ({'passes': [{**PASS, 'end_s': 3}]}, 'end_s'),
     ({'passes': [{**PASS, 'peak_c': -5}]}, 'peak_c'),
 ])
-def test_bad_run_stores_nothing(media, oven, changes, field):
-    response = post_run(oven.api_key, run_upload(**changes))
+def test_bad_session_stores_nothing(media, oven, changes, field):
+    response = post_session(oven.api_key, session_upload(**changes))
     assert response.status_code == 400 and field in response.json()['message']
-    assert not ReflowRun.objects.exists() and not files_in(media)
+    assert not ReflowSession.objects.exists() and not files_in(media)
 
 
 @pytest.mark.parametrize('changes', [
     {'heat_on_dt': '2026-12-16T20:39:07'},                                         # no time zone
     {'settings_snapshot': {'zone_svs': SVS, 'belt_hz': float('nan')}},
     {'passes': [{**PASS, 'tal_s': float('inf')}]},
-    {'run_uuid': 'x'},
+    {'session_uuid': 'x'},
 ])
-def test_malformed_run(media, oven, changes):
-    assert post_run(oven.api_key, run_upload(**changes)).status_code == 422
-    assert not ReflowRun.objects.exists()
+def test_malformed_session(media, oven, changes):
+    assert post_session(oven.api_key, session_upload(**changes)).status_code == 422
+    assert not ReflowSession.objects.exists()
 
 
-def test_run_needs_an_opentorch_log(media, oven, monkeypatch):
-    assert post_run(oven.api_key, run_upload(), log=None).status_code == 422
-    assert post_run(oven.api_key, run_upload(), log=b'<html>').status_code == 400
+def test_session_needs_an_opentorch_log(media, oven, monkeypatch):
+    assert post_session(oven.api_key, session_upload(), log=None).status_code == 422
+    assert post_session(oven.api_key, session_upload(), log=b'<html>').status_code == 400
     monkeypatch.setattr('reflow.api.LOG_MAX_BYTES', 10)
-    assert post_run(oven.api_key, run_upload()).status_code == 400
+    assert post_session(oven.api_key, session_upload()).status_code == 400
     assert not files_in(media)
 
 
-def test_run_settings_version(media, oven, v1, profile, small):
+def test_session_settings_version(media, oven, v1, profile, small):
     draft = v1.settings.get_or_create_draft()
     other = make_settings(profile, small, 'Trial 1', [200])
     for version in (draft, other):
-        assert post_run(oven.api_key, run_upload(settings_version_id=version.pk)).status_code == 400
-    # Deleted in Register before the oven could upload: the run is still kept.
-    response = post_run(oven.api_key, run_upload(settings_version_id=99999, profile_id=profile.pk))
+        assert post_session(oven.api_key, session_upload(settings_version_id=version.pk)).status_code == 400
+    # Deleted in Register before the oven could upload: the session is still kept.
+    response = post_session(oven.api_key, session_upload(settings_version_id=99999, profile_id=profile.pk))
     assert response.status_code == 201
-    assert ReflowRun.objects.get().settings_version is None
-    assert ReflowRun.objects.get().profile == profile
+    assert ReflowSession.objects.get().settings_version is None
+    assert ReflowSession.objects.get().profile == profile
 
 
 def test_long_fault_reason_is_cut(media, oven):
-    assert post_run(oven.api_key, run_upload(end_reason='FAULT', fault_reason='x' * 300)).status_code == 201
-    assert len(ReflowRun.objects.get().fault_reason) == 255
+    assert post_session(oven.api_key, session_upload(end_reason='FAULT', fault_reason='x' * 300)).status_code == 201
+    assert len(ReflowSession.objects.get().fault_reason) == 255
 
 
-# --- POST reflow/runs/{run_uuid}/passes/
+# --- POST reflow/sessions/{session_uuid}/passes/
 
 def test_add_pass_later(media, oven):
-    data = run_upload(passes=[PASS])
-    post_run(oven.api_key, data)
-    url = f"{RUNS}{data['run_uuid']}/passes/"
+    data = session_upload(passes=[PASS])
+    post_session(oven.api_key, data)
+    url = f"{SESSIONS}{data['session_uuid']}/passes/"
     later = {**PASS, 'start_s': 1800, 'end_s': 2200, 'revision': 3}
     response = post_json(oven.api_key, url, later)
     assert response.status_code == 201
     assert (response.json()['order'], response.json()['revision']) == (2, 3)
     repeat = post_json(oven.api_key, url, later)
     assert (repeat.status_code, repeat.json()) == (200, response.json())
-    assert post_json(oven.api_key, url, PASS).status_code == 200      # came with the run
+    assert post_json(oven.api_key, url, PASS).status_code == 200      # came with the session
     assert post_json(oven.api_key, url, {**later, 'end_s': 1}).status_code == 400
     assert ProbePass.objects.count() == 2
-    assert post_json(oven.api_key, f'{RUNS}{uuid.uuid4()}/passes/', PASS).status_code == 404
+    assert post_json(oven.api_key, f'{SESSIONS}{uuid.uuid4()}/passes/', PASS).status_code == 404
 
 
 def test_customer_key_cannot_upload(media, v1, profile):
     key = make_user('customer@example.com').api_key
     assert post_json(key, SETTINGS, settings_upload(profile, name='Trial 2')).status_code == 403
-    assert post_run(key, run_upload()).status_code == 403
-    assert post_json(key, f'{RUNS}{uuid.uuid4()}/passes/', PASS).status_code == 403
+    assert post_session(key, session_upload()).status_code == 403
+    assert post_json(key, f'{SESSIONS}{uuid.uuid4()}/passes/', PASS).status_code == 403
 
 
 def test_uploaded_log_is_for_staff_only(media, oven, staff):
-    post_run(oven.api_key, run_upload())
-    url = f'/media/{ReflowRun.objects.get().log_file.name}'
+    post_session(oven.api_key, session_upload())
+    url = f'/media/{ReflowSession.objects.get().log_file.name}'
     client = Client()
     assert client.get(url).status_code == 302
     client.force_login(make_user('customer@example.com'))

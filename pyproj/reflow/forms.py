@@ -5,7 +5,7 @@ import json
 from django import forms
 
 from .models import (
-    Oven, OvenSettings, OvenSettingsVersion, OvenType, ReflowProfile, ReflowRun,
+    Oven, OvenSettings, OvenSettingsVersion, OvenType, ReflowProfile, ReflowSession,
 )
 
 
@@ -134,11 +134,11 @@ class SettingsVersionForm(StyledModelForm):
         return self.oven_type.zone_grid([self[f'zone_{zone}'] for zone in range(1, self.oven_type.zone_count + 1)])
 
 
-class RunFilterForm(forms.Form):
+class SessionFilterForm(forms.Form):
     oven = forms.ModelChoiceField(Oven.objects.all(), required=False, empty_label='All ovens')
     profile = forms.ModelChoiceField(ReflowProfile.objects.all(), required=False, empty_label='All profiles')
     end_reason = forms.ChoiceField(
-        choices=[('', 'All'), *ReflowRun.END_REASON_CHOICES], required=False, label='Ended by')
+        choices=[('', 'All'), *ReflowSession.END_REASON_CHOICES], required=False, label='Ended by')
     # Not a choice on the page: the link from a settings version sets it.
     settings_version = forms.ModelChoiceField(
         OvenSettingsVersion.objects.select_related('settings__profile', 'settings__oven_type'),
@@ -151,10 +151,10 @@ class RunFilterForm(forms.Form):
         super().__init__(*args, **kwargs)
         _style(self)
 
-    def filter(self, runs):
+    def filter(self, sessions):
         """A choice that does not exist is ignored."""
         self.is_valid()
-        return runs.filter(**{self.FILTERS[name]: value for name, value in self.cleaned_data.items() if value})
+        return sessions.filter(**{self.FILTERS[name]: value for name, value in self.cleaned_data.items() if value})
 
 
 class SaveVersionForm(forms.Form):

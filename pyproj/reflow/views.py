@@ -13,16 +13,16 @@ from django.urls import reverse
 from django.views.decorators.http import require_POST
 
 from .forms import (
-    OvenForm, OvenSettingsForm, OvenTypeForm, ReflowProfileForm, RunFilterForm,
+    OvenForm, OvenSettingsForm, OvenTypeForm, ReflowProfileForm, SessionFilterForm,
     SaveVersionForm, SettingsVersionForm,
 )
 from .models import (
-    Oven, OvenSettings, OvenSettingsVersion, OvenType, ProbePass, ReflowProfile, ReflowRun,
+    Oven, OvenSettings, OvenSettingsVersion, OvenType, ProbePass, ReflowProfile, ReflowSession,
 )
-from .runlog import read_log
+from .sessionlog import read_log
 
 FORM_ERRORS = 'Some field values have errors. Please review, and amend as required.'
-RUNS_SHOWN = 10     # on the page of an oven or a settings version
+SESSIONS_SHOWN = 10     # on the page of an oven or a settings version
 
 
 def _form_page(request, form, title, back, submit='Save Changes', intro=''):
@@ -76,7 +76,7 @@ def oven_edit(request, oven_id):
             return redirect('reflow:oven_list')
         messages.warning(request, FORM_ERRORS)
     return render(request, 'reflow/oven_edit.html', {
-        'form': form, 'oven': oven, **_runs_card(oven.runs, f'oven={oven.pk}')})
+        'form': form, 'oven': oven, **_sessions_card(oven.sessions, f'oven={oven.pk}')})
 
 
 @staff_member_required
@@ -94,7 +94,7 @@ def oven_delete(request, oven_id):
     return _delete_page(
         request, oven, 'Delete Oven', f'Delete the oven "{oven}"? Its API key stops working.',
         back=reverse('reflow:oven_list'), done=reverse('reflow:oven_list'),
-        blocked='This oven has uploaded runs, so it cannot be deleted.')
+        blocked='This oven has uploaded sessions, so it cannot be deleted.')
 
 
 # --- oven types (Settings hub)
@@ -209,7 +209,7 @@ def profile_delete(request, profile_id):
     return _delete_page(
         request, profile, 'Delete Reflow Profile', f'Delete the profile "{profile}"?',
         back=reverse('reflow:profile_detail', args=[profile.pk]), done=reverse('reflow:profile_list'),
-        blocked='This profile has oven settings or uploaded runs. Delete the settings first. A profile with runs cannot be deleted.')
+        blocked='This profile has oven settings or uploaded sessions. Delete the settings first. A profile with sessions cannot be deleted.')
 
 
 def _save_page(request, draft, back, what):
@@ -240,7 +240,7 @@ def _discard_page(request, draft, back):
         try:
             draft.delete()
         except ProtectedError:
-            messages.error(request, f'Draft version {version} has uploaded runs, so it cannot be discarded.')
+            messages.error(request, f'Draft version {version} has uploaded sessions, so it cannot be discarded.')
             return redirect(back)
         messages.success(request, f'Draft version {version} discarded.')
         return redirect(back)
@@ -295,7 +295,7 @@ def settings_delete(request, settings_id):
         f'Delete the oven settings "{oven_settings.name}" ({oven_settings.oven_type}) with all versions?',
         back=_settings_url(oven_settings),
         done=reverse('reflow:profile_detail', args=[oven_settings.profile_id]) + '#oven-settings',
-        blocked='These settings have runs, so they cannot be deleted.')
+        blocked='These settings have sessions, so they cannot be deleted.')
 
 
 @staff_member_required
@@ -348,30 +348,30 @@ def settings_version_detail(request, settings_id, version):
     return render(request, 'reflow/settings_version_detail.html', {
         'version': version, 'oven_settings': version.settings, 'back': _settings_url(version.settings),
         'current': version.settings.current_version,
-        **_runs_card(version.runs, f'settings_version={version.pk}')})
+        **_sessions_card(version.sessions, f'settings_version={version.pk}')})
 
 
-# --- runs
+# --- sessions
 
-def _with_run_details(runs):
-    """What partial-runs.html needs."""
-    return runs.select_related(
+def _with_session_details(sessions):
+    """What partial-sessions.html needs."""
+    return sessions.select_related(
         'oven', 'profile', 'settings_version__settings',
     ).annotate(pass_count=Count('passes')).order_by('-heat_on_dt', '-pk')    # Count drops Meta.ordering
 
 
-def _runs_card(runs, query):
-    """The latest of `runs` for partial-runs-card.html. `query` gives them all on the run list."""
-    return {'runs': _with_run_details(runs)[:RUNS_SHOWN], 'run_count': runs.count(), 'runs_query': query}
+def _sessions_card(sessions, query):
+    """The latest of `sessions` for partial-sessions-card.html. `query` gives them all on the session list."""
+    return {'sessions': _with_session_details(sessions)[:SESSIONS_SHOWN], 'session_count': sessions.count(), 'sessions_query': query}
 
 
 @staff_member_required
-def run_list(request):
-    form = RunFilterForm(request.GET)
-    page_obj = Paginator(_with_run_details(form.filter(ReflowRun.objects)), 50).get_page(request.GET.get('page'))
+def session_list(request):
+    form = SessionFilterForm(request.GET)
+    page_obj = Paginator(_with_session_details(form.filter(ReflowSession.objects)), 50).get_page(request.GET.get('page'))
     query = request.GET.copy()
     query.pop('page', None)
-    return render(request, 'reflow/run_list.html', {
+    return render(request, 'reflow/session_list.html', {
         'form': form, 'page_obj': page_obj, 'query': query.urlencode(),
         'settings_version': form.cleaned_data.get('settings_version')})
 
@@ -416,8 +416,8 @@ def _pass_chart(profile, log, passes):
     return {'curve': curve, 'liquidus': profile.liquidus_c, 'passes': lines} if lines else None
 
 
-def _run_chart(run, log, passes):
-    """Data for partial-run-chart-js.html. Times are minutes from heat-on."""
+def _session_chart(session, log, passes):
+    """Data for partial-session-chart-js.html. Times are minutes from heat-on."""
     start = log['heat_on_s']
 
     def minutes(seconds):
@@ -427,12 +427,12 @@ def _run_chart(run, log, passes):
         return [[minutes(s), pv] for s, pv in points]
 
     markers = [{'x': 0, 'text': 'Heat on'}]
-    if run.ready_dt:
-        markers.append({'x': (run.ready_dt - run.heat_on_dt).total_seconds() / 60, 'text': 'Ready'})
+    if session.ready_dt:
+        markers.append({'x': (session.ready_dt - session.heat_on_dt).total_seconds() / 60, 'text': 'Ready'})
     markers += [{'x': minutes(r['at_s']), 'text': f"Rev {r['revision']}"}
-                for r in run.settings_snapshot.get('revisions', [])]
-    markers.append({'x': (run.heat_off_dt - run.heat_on_dt).total_seconds() / 60,
-                    'text': 'Stop' if run.end_reason == 'STOPPED' else run.get_end_reason_display()})
+                for r in session.settings_snapshot.get('revisions', [])]
+    markers.append({'x': (session.heat_off_dt - session.heat_on_dt).total_seconds() / 60,
+                    'text': 'Stop' if session.end_reason == 'STOPPED' else session.get_end_reason_display()})
     return {
         'zones': {name: line(points) for name, points in log['zones'].items()},
         'probe': line(log['probe']), 'markers': markers,
@@ -441,26 +441,26 @@ def _run_chart(run, log, passes):
 
 
 @staff_member_required
-def run_detail(request, run_id):
-    run = get_object_or_404(ReflowRun.objects.select_related(
-        'oven__oven_type', 'profile', 'settings_version__settings', 'operator'), pk=run_id)
-    passes = sorted(run.passes.all(), key=lambda p: p.start_s)      # a late upload can be an early pass
+def session_detail(request, session_id):
+    session = get_object_or_404(ReflowSession.objects.select_related(
+        'oven__oven_type', 'profile', 'settings_version__settings', 'operator'), pk=session_id)
+    passes = sorted(session.passes.all(), key=lambda p: p.start_s)      # a late upload can be an early pass
     for number, probe_pass in enumerate(passes, 1):
         probe_pass.number = number
     try:
-        with run.log_file.open('rb') as f:
-            log = read_log(f, run.oven.oven_type.zone_count)
+        with session.log_file.open('rb') as f:
+            log = read_log(f, session.oven.oven_type.zone_count)
     except (OSError, ValueError, csv.Error):    # the file is missing, or damaged
         log = None
     start = log['heat_on_s'] if log else 0
     for probe_pass in passes:
         probe_pass.from_min = (probe_pass.start_s - start) / 60
-    return render(request, 'reflow/run_detail.html', {
-        'run': run, 'passes': passes, 'pass_table': _pass_table(passes, run.profile),
-        'pass_chart': _pass_chart(run.profile, log, passes) if run.profile and log and log['zones'] else None,
-        'chart': _run_chart(run, log, passes) if log and log['zones'] else None,
+    return render(request, 'reflow/session_detail.html', {
+        'session': session, 'passes': passes, 'pass_table': _pass_table(passes, session.profile),
+        'pass_chart': _pass_chart(session.profile, log, passes) if session.profile and log and log['zones'] else None,
+        'chart': _session_chart(session, log, passes) if log and log['zones'] else None,
         'zone_names': list(log['zones']) if log else [],
         'events': [((s - start) / 60, text) for s, text in log['events']] if log else [],
         'revisions': [{**r, 'from_min': (r['at_s'] - start) / 60}
-                      for r in run.settings_snapshot.get('revisions', [])],
+                      for r in session.settings_snapshot.get('revisions', [])],
     })

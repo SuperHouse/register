@@ -1,4 +1,5 @@
 import io
+import re
 import json
 import uuid
 from datetime import datetime, timedelta
@@ -11,8 +12,8 @@ from django.core.files.base import ContentFile
 from django.urls import reverse
 from django.utils import timezone
 
-from reflow.models import Oven, OvenSettings, OvenType, ReflowProfile, ReflowRun
-from reflow.runlog import read_log
+from reflow.models import Oven, OvenSettings, OvenType, ReflowProfile, ReflowSession
+from reflow.sessionlog import read_log
 from reflow.urls import urlpatterns
 
 pytestmark = pytest.mark.django_db
@@ -73,13 +74,13 @@ HEAT_ON = datetime(2026, 12, 16, 9, 39, 7, tzinfo=tz.utc)
 
 
 @pytest.fixture
-def make_run(settings, tmp_path, r350):
+def make_session(settings, tmp_path, r350):
     settings.MEDIA_ROOT = str(tmp_path)
 
     def make(log=LOG, oven=None, **values):
         oven = oven or Oven.objects.get_or_create(name='Reflow 1', oven_type=r350)[0]
-        return ReflowRun.objects.create(**{
-            'oven': oven, 'run_uuid': uuid.uuid4(), 'started_from': 'KIOSK', 'end_reason': 'STOPPED',
+        return ReflowSession.objects.create(**{
+            'oven': oven, 'session_uuid': uuid.uuid4(), 'started_from': 'KIOSK', 'end_reason': 'STOPPED',
             'settings_snapshot': {'name': 'M8 draft', 'draft': True, 'zone_svs': SVS, 'belt_hz': 5.44, 'revisions': []},
             'heat_on_dt': HEAT_ON, 'ready_dt': HEAT_ON + timedelta(minutes=12),
             'heat_off_dt': HEAT_ON + timedelta(minutes=45), 'log_file': ContentFile(log.encode(), name='x.csv'),
@@ -98,10 +99,10 @@ def messages_of(response):
 
 # --- access
 
-def test_every_page_is_staff_only(client, r350, profile, settings_v1, make_run):
-    oven = make_run().oven
+def test_every_page_is_staff_only(client, r350, profile, settings_v1, make_session):
+    oven = make_session().oven
     ids = {'oven_id': oven.pk, 'oven_type_id': r350.pk, 'profile_id': profile.pk,
-           'settings_id': settings_v1.settings_id, 'version': 1, 'run_id': oven.runs.get().pk}
+           'settings_id': settings_v1.settings_id, 'version': 1, 'session_id': oven.sessions.get().pk}
     client.force_login(get_user_model().objects.create_user('user@example.com', password='x'))
     for pattern in urlpatterns:
         kwargs = {k: ids[k] for k in pattern.pattern.converters}
@@ -111,8 +112,11 @@ def test_every_page_is_staff_only(client, r350, profile, settings_v1, make_run):
 
 def test_navigation_links(staff):
     page = staff.get(reverse('erp:settings_index')).content.decode()
-    for name in ('oven_list', 'profile_list', 'run_list', 'oven_type_list'):
-        assert reverse(f'reflow:{name}') in page
+    assert reverse('reflow:profile_list') in page and reverse('reflow:oven_type_list') in page    # sidebar, Settings
+    assert len(re.findall(r'</i>\s*(Reflow|Ovens|Reflow Profiles|Reflow Sessions)\s*</a>', page)) == 1   # one sidebar item
+    for name in ('profile_list', 'session_list', 'oven_list'):
+        page = staff.get(reverse(f'reflow:{name}')).content.decode()
+        assert all(reverse(f'reflow:{tab}') in page for tab in ('profile_list', 'session_list', 'oven_list')), name
 
 
 # --- ovens and oven types
@@ -277,18 +281,18 @@ def test_settings_version_page_and_discard(staff, profile, settings_v1):
     assert settings_v1.settings.latest_version == settings_v1
 
 
-def test_draft_with_runs_is_not_discarded(staff, r350, profile, settings_set):
+def test_draft_with_sessions_is_not_discarded(staff, r350, profile, settings_set):
     draft = settings_set.get_or_create_draft(zone_svs=SVS, belt_hz=Decimal('6.0'))
     now = timezone.now()
-    ReflowRun.objects.create(
-        oven=Oven.objects.create(name='Reflow 1', oven_type=r350), run_uuid=uuid.uuid4(), settings_version=draft,
+    ReflowSession.objects.create(
+        oven=Oven.objects.create(name='Reflow 1', oven_type=r350), session_uuid=uuid.uuid4(), settings_version=draft,
         settings_snapshot={}, started_from='KIOSK', heat_on_dt=now, heat_off_dt=now, end_reason='STOPPED')
     response = staff.post(reverse('reflow:settings_draft_discard', args=[settings_set.pk]), follow=True)
-    assert 'has uploaded runs' in messages_of(response)
+    assert 'has uploaded sessions' in messages_of(response)
     assert settings_set.draft == draft
 
 
-# --- runs
+# --- sessions
 
 def test_read_log():
     log = read_log(io.BytesIO(LOG.encode()), 2)
@@ -307,48 +311,48 @@ def test_long_log_is_thinned_but_not_the_probe():
     assert 500 < len(log['zones']['Z1']) <= 600 and len(log['probe']) == 5000
 
 
-def test_run_list_shows_and_filters(staff, r350, make_run, settings_v1, profile):
+def test_session_list_shows_and_filters(staff, r350, make_session, settings_v1, profile):
     other = Oven.objects.create(name='Reflow 2', oven_type=r350)
-    draft_run = make_run()
-    run = make_run(oven=other, end_reason='FAULT', ready_dt=None, settings_version=settings_v1,
+    draft_session = make_session()
+    session = make_session(oven=other, end_reason='FAULT', ready_dt=None, settings_version=settings_v1,
                    profile=profile, heat_on_dt=HEAT_ON + timedelta(minutes=5))
-    run.passes.create(start_s=100, end_s=400)
-    run.passes.create(start_s=500, end_s=800)
-    url = reverse('reflow:run_list')
+    session.passes.create(start_s=100, end_s=400)
+    session.passes.create(start_s=500, end_s=800)
+    url = reverse('reflow:session_list')
     response = staff.get(url)
-    assert list(response.context['page_obj']) == [run, draft_run]       # newest first
+    assert list(response.context['page_obj']) == [session, draft_session]       # newest first
     assert response.context['page_obj'][0].pass_count == 2
     page = response.content.decode()
     assert 'M8 draft' in page and 'Trial 1 v1' in page and '45 min' in page and '12 min' in page
 
     for query, expected in [
-            (f'oven={other.pk}', [run]), (f'profile={profile.pk}', [run]), ('end_reason=STOPPED', [draft_run]),
-            (f'settings_version={settings_v1.pk}', [run]), (f'oven={other.pk}&end_reason=STOPPED', []),
-            ('oven=99999&end_reason=x', [run, draft_run])]:
+            (f'oven={other.pk}', [session]), (f'profile={profile.pk}', [session]), ('end_reason=STOPPED', [draft_session]),
+            (f'settings_version={settings_v1.pk}', [session]), (f'oven={other.pk}&end_reason=STOPPED', []),
+            ('oven=99999&end_reason=x', [session, draft_session])]:
         assert list(staff.get(f'{url}?{query}').context['page_obj']) == expected, query
 
 
-def test_run_list_pages_keep_the_filter(staff, make_run):
-    first = make_run()
-    ReflowRun.objects.bulk_create(
-        ReflowRun(oven=first.oven, run_uuid=uuid.uuid4(), settings_snapshot={}, started_from='CLI', heat_on_dt=HEAT_ON,
+def test_session_list_pages_keep_the_filter(staff, make_session):
+    first = make_session()
+    ReflowSession.objects.bulk_create(
+        ReflowSession(oven=first.oven, session_uuid=uuid.uuid4(), settings_snapshot={}, started_from='CLI', heat_on_dt=HEAT_ON,
                   heat_off_dt=HEAT_ON, end_reason='STOPPED', log_file='x.csv') for _ in range(50))
-    page = staff.get(reverse('reflow:run_list') + '?end_reason=STOPPED').content.decode()
+    page = staff.get(reverse('reflow:session_list') + '?end_reason=STOPPED').content.decode()
     assert '?end_reason=STOPPED&amp;page=2' in page
-    assert len(staff.get(reverse('reflow:run_list') + '?end_reason=STOPPED&page=2').context['page_obj']) == 1
+    assert len(staff.get(reverse('reflow:session_list') + '?end_reason=STOPPED&page=2').context['page_obj']) == 1
 
 
-def test_run_detail(staff, make_run, settings_v1, profile):
-    run = make_run(settings_version=settings_v1, profile=profile, end_reason='FAULT',
+def test_session_detail(staff, make_session, settings_v1, profile):
+    session = make_session(settings_version=settings_v1, profile=profile, end_reason='FAULT',
                    fault_reason='Z3 over temperature', operator_email='op@example.com', bus_misses=7,
                    settings_snapshot={'name': 'M8 draft', 'draft': True, 'zone_svs': SVS, 'belt_hz': 5.44,
                                       'revisions': [{'revision': 2, 'at_s': 660, 'zone_svs': SVS, 'belt_hz': 5.8}]})
-    run.passes.create(order=1, start_s=1260, end_s=1560, ramp_avg='1.80', ramp_max='3.10',
+    session.passes.create(order=1, start_s=1260, end_s=1560, ramp_avg='1.80', ramp_max='3.10',
                       soak_s=84, tal_s=20, peak_c=243, t40_to_peak_s=None, cool_max='2.00')
-    run.passes.create(order=2, start_s=660, end_s=960)       # uploaded late
-    response = staff.get(reverse('reflow:run_detail', args=[run.pk]))
+    session.passes.create(order=2, start_s=660, end_s=960)       # uploaded late
+    response = staff.get(reverse('reflow:session_detail', args=[session.pk]))
     page = response.content.decode()
-    for text in ('Z3 over temperature', 'op@example.com', 'Trial 1 v1', '5.80 Hz', run.log_file.url):
+    for text in ('Z3 over temperature', 'op@example.com', 'Trial 1 v1', '5.80 Hz', session.log_file.url):
         assert text in page, text
     chart = response.context['chart']
     assert [(m['x'], m['text']) for m in chart['markers']] == [(0, 'Heat on'), (12, 'Ready'), (10, 'Rev 2'), (45, 'Fault')]
@@ -362,13 +366,13 @@ def test_run_detail(staff, make_run, settings_v1, profile):
     assert response.context['pass_chart'] is None           # the log has no such pass
 
 
-def test_passes_are_drawn_against_the_curve(staff, make_run, profile):
+def test_passes_are_drawn_against_the_curve(staff, make_session, profile):
     rows = [(100, 25), (110, 35), (120, 45), (200, 150), (300, ''), (310, 243), (380, 100), (390, 90)]
     log = LOG + '\n' + ''.join(f'x,{s},heating,T1,{pv},100,,\n' for s, pv in rows)
-    run = make_run(log=log, profile=profile)
-    run.passes.create(start_s=110, end_s=390)
-    run.passes.create(start_s=1000, end_s=1100)             # not in the log
-    response = staff.get(reverse('reflow:run_detail', args=[run.pk]))
+    session = make_session(log=log, profile=profile)
+    session.passes.create(start_s=110, end_s=390)
+    session.passes.create(start_s=1000, end_s=1100)             # not in the log
+    response = staff.get(reverse('reflow:session_detail', args=[session.pk]))
     chart = response.context['pass_chart']
     assert chart['curve'] == [(0, 25), (90, 150), (160, 200), (225, 240), (300, 100)] and chart['liquidus'] == 217
     # 40 °C at 115 s in the log and at 10.8 s on the curve. It ends at 100 °C, where the curve does.
@@ -377,30 +381,30 @@ def test_passes_are_drawn_against_the_curve(staff, make_run, profile):
     assert 'id="pass-chart"' in response.content.decode()
 
 
-def test_run_detail_without_log_profile_or_ready(staff, make_run):
-    run = make_run(ready_dt=None)
-    run.passes.create(start_s=100, end_s=400, peak_c=243)
-    run.log_file.storage.delete(run.log_file.name)
-    response = staff.get(reverse('reflow:run_detail', args=[run.pk]))
+def test_session_detail_without_log_profile_or_ready(staff, make_session):
+    session = make_session(ready_dt=None)
+    session.passes.create(start_s=100, end_s=400, peak_c=243)
+    session.log_file.storage.delete(session.log_file.name)
+    response = staff.get(reverse('reflow:session_detail', args=[session.pk]))
     assert response.status_code == 200
     assert 'cannot be read' in response.content.decode() and 'Never' in response.content.decode()
 
 
-def test_run_of_an_oven_that_changed_type(staff, make_run):
-    run = make_run()
-    run.oven.oven_type = OvenType.objects.create(
+def test_session_of_an_oven_that_changed_type(staff, make_session):
+    session = make_session()
+    session.oven.oven_type = OvenType.objects.create(
         name='Small', zone_count=1, sv_max=250, belt_hz_min=1, belt_hz_max=15,
         zone_layout=[{'zone': 1, 'label': 'T1', 'row': 'top', 'column': 1, 'span': 1}])
-    run.oven.save()
-    page = staff.get(reverse('reflow:run_detail', args=[run.pk])).content.decode()
+    session.oven.save()
+    page = staff.get(reverse('reflow:session_detail', args=[session.pk])).content.decode()
     assert '180, 180, 175' in page
 
 
-def test_oven_and_settings_pages_list_their_runs(staff, make_run, settings_v1, profile):
-    other = make_run()
-    runs = [make_run(settings_version=settings_v1, profile=profile) for _ in range(11)]
+def test_oven_and_settings_pages_list_their_sessions(staff, make_session, settings_v1, profile):
+    other = make_session()
+    sessions = [make_session(settings_version=settings_v1, profile=profile) for _ in range(11)]
     response = staff.get(reverse('reflow:settings_version_detail', args=[settings_v1.settings_id, 1]))
-    assert len(response.context['runs']) == 10 and other not in response.context['runs']
-    assert f'?settings_version={settings_v1.pk}">Show all {len(runs)} runs' in response.content.decode()
+    assert len(response.context['sessions']) == 10 and other not in response.context['sessions']
+    assert f'?settings_version={settings_v1.pk}">Show all {len(sessions)} sessions' in response.content.decode()
     response = staff.get(reverse('reflow:oven_edit', args=[other.oven_id]))
-    assert 'Show all 12 runs' in response.content.decode()
+    assert 'Show all 12 sessions' in response.content.decode()

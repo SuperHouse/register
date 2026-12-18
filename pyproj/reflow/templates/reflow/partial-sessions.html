@@ -1,0 +1,31 @@
+{# A table of `sessions` (views._with_session_details). #}
+<table class="table table-striped align-middle">
+    <thead>
+        <tr class="highlight">
+            <th>Heat On</th>
+            <th>Oven</th>
+            <th>Profile</th>
+            <th>Settings</th>
+            <th class="text-end">Heating</th>
+            <th class="text-end">To Ready</th>
+            <th>Ended by</th>
+            <th class="text-end">Probe Passes</th>
+        </tr>
+    </thead>
+    <tbody>
+        {% for session in sessions %}
+            <tr>
+                <td class="text-nowrap"><a href="{% url 'reflow:session_detail' session.pk %}">{{ session.heat_on_dt|date:"j-M-Y H:i" }}</a></td>
+                <td>{{ session.oven.name }}</td>
+                <td>{% if session.profile %}{{ session.profile.name }}{% else %}&mdash;{% endif %}</td>
+                <td>{% include "reflow/partial-session-settings.html" %}</td>
+                <td class="text-end text-nowrap">{{ session.heating_min }} min</td>
+                <td class="text-end text-nowrap">{% if session.ready_min is None %}&mdash;{% else %}{{ session.ready_min }} min{% endif %}</td>
+                <td>{% include "reflow/partial-end-reason.html" %}</td>
+                <td class="text-end">{{ session.pass_count }}</td>
+            </tr>
+        {% empty %}
+            <tr><td colspan="8"><i>There are no sessions.</i></td></tr>
+        {% endfor %}
+    </tbody>
+</table>

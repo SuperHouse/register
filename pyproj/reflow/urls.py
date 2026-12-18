@@ -13,8 +13,8 @@ urlpatterns = [
     path('reflow/ovens/<int:oven_id>/regenerate-key/', views.oven_regenerate_key, name='oven_regenerate_key'),
     path('reflow/ovens/<int:oven_id>/delete/', views.oven_delete, name='oven_delete'),
 
-    path('reflow/runs/', views.run_list, name='run_list'),
-    path('reflow/runs/<int:run_id>/', views.run_detail, name='run_detail'),
+    path('reflow/sessions/', views.session_list, name='session_list'),
+    path('reflow/sessions/<int:session_id>/', views.session_detail, name='session_detail'),
 
     path('settings/oven-types/', views.oven_type_list, name='oven_type_list'),
     path('settings/oven-types/add/', views.oven_type_add, name='oven_type_add'),

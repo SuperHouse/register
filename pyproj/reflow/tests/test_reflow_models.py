@@ -18,7 +18,7 @@ from django.utils import timezone
 from device.management.commands.import_data import _flush_app_data, _upgrade_legacy_records
 from reflow.models import (
     Oven, OvenSettings, OvenSettingsVersion, OvenType, ProbePass, ReflowProfile,
-    ReflowRun,
+    ReflowSession,
 )
 
 pytestmark = pytest.mark.django_db
@@ -58,11 +58,11 @@ def settings_v1(settings_set, profile):
 
 
 @pytest.fixture
-def run(oven, settings_v1, settings, tmp_path):
+def session(oven, settings_v1, settings, tmp_path):
     settings.MEDIA_ROOT = str(tmp_path)
     now = timezone.now()
-    return ReflowRun.objects.create(
-        oven=oven, run_uuid=uuid.uuid4(), settings_version=settings_v1,
+    return ReflowSession.objects.create(
+        oven=oven, session_uuid=uuid.uuid4(), settings_version=settings_v1,
         settings_snapshot={'setpoints': SVS, 'belt_hz': 6.0}, operator_email='op@example.com',
         started_from='KIOSK', heat_on_dt=now, heat_off_dt=now + datetime.timedelta(minutes=40),
         end_reason='STOPPED', log_file=ContentFile(b'time,elapsed_s\n', name='whatever.csv'))
@@ -236,46 +236,46 @@ def test_settings_database_constraints(settings_set, settings_v1, profile, r350)
         OvenSettings.objects.create(profile=settings_set.profile, oven_type=r350, name='Trial 1')
 
 
-# --- runs
+# --- sessions
 
-def test_run_log_path_and_unique_uuid(run, oven, r350):
-    assert run.log_file.name == f'reflow_runs/{oven.pk}/{run.run_uuid}.csv'
-    copy = dict(run_uuid=run.run_uuid, settings_snapshot={}, started_from='CLI',
-                heat_on_dt=run.heat_on_dt, heat_off_dt=run.heat_off_dt, end_reason='FAULT')
+def test_session_log_path_and_unique_uuid(session, oven, r350):
+    assert session.log_file.name == f'reflow_sessions/{oven.pk}/{session.session_uuid}.csv'
+    copy = dict(session_uuid=session.session_uuid, settings_snapshot={}, started_from='CLI',
+                heat_on_dt=session.heat_on_dt, heat_off_dt=session.heat_off_dt, end_reason='FAULT')
     with pytest.raises(IntegrityError), transaction.atomic():
-        ReflowRun.objects.create(oven=oven, **copy)
-    ReflowRun.objects.create(oven=Oven.objects.create(name='Reflow 2', oven_type=r350), **copy)
+        ReflowSession.objects.create(oven=oven, **copy)
+    ReflowSession.objects.create(oven=Oven.objects.create(name='Reflow 2', oven_type=r350), **copy)
 
 
-def test_run_log_is_for_staff_only(run, client):
+def test_session_log_is_for_staff_only(session, client):
     make = get_user_model().objects.create_user
-    url = f'/media/{run.log_file.name}'
+    url = f'/media/{session.log_file.name}'
     client.force_login(make(email='customer@example.com', password='x'))
     assert client.get(url).status_code == 404
     client.force_login(make(email='staff@example.com', password='x', is_staff=True))
     assert client.get(url).status_code == 200
 
 
-def test_records_behind_a_run_are_protected(run, oven, settings_v1):
+def test_records_behind_a_session_are_protected(session, oven, settings_v1):
     for obj in (oven, settings_v1, settings_v1.settings, settings_v1.settings.profile,
                 oven.oven_type):
         with pytest.raises(ProtectedError), transaction.atomic():
             obj.delete()
 
 
-def test_probe_pass_checks(run):
-    good = dict(run=run, order=1, start_s=900, end_s=1300, peak_c=243)
+def test_probe_pass_checks(session):
+    good = dict(session=session, order=1, start_s=900, end_s=1300, peak_c=243)
     ProbePass(**good).full_clean()
     assert errors_of(ProbePass(**good | {'end_s': 900})) == {'end_s'}
 
 
 # --- admin
 
-def test_admin_pages(run, client):
-    ProbePass.objects.create(run=run, order=1, start_s=1, end_s=2)
+def test_admin_pages(session, client):
+    ProbePass.objects.create(session=session, order=1, start_s=1, end_s=2)
     client.force_login(get_user_model().objects.create_superuser(email='admin@example.com', password='x'))
     for model in (OvenType, Oven, ReflowProfile,
-                  OvenSettings, OvenSettingsVersion, ReflowRun, ProbePass):
+                  OvenSettings, OvenSettingsVersion, ReflowSession, ProbePass):
         name = f'admin:reflow_{model._meta.model_name}'
         for url in (reverse(f'{name}_changelist'), reverse(f'{name}_add'),
                     reverse(f'{name}_change', args=[model.objects.first().pk])):
@@ -284,12 +284,12 @@ def test_admin_pages(run, client):
 
 # --- export and import
 
-def test_export_import_round_trip(run, settings_set, settings, tmp_path, tmp_path_factory):
+def test_export_import_round_trip(session, settings_set, settings, tmp_path, tmp_path_factory):
     assert settings.MEDIA_ROOT == str(tmp_path)           # import_data empties MEDIA_ROOT
     settings_set.get_or_create_draft()
-    ProbePass.objects.create(run=run, order=1, start_s=1, end_s=2)
+    ProbePass.objects.create(session=session, order=1, start_s=1, end_s=2)
     models = (OvenType, Oven, ReflowProfile,
-              OvenSettings, OvenSettingsVersion, ReflowRun, ProbePass)
+              OvenSettings, OvenSettingsVersion, ReflowSession, ProbePass)
 
     def rows():
         # an export keeps times to the millisecond
@@ -301,10 +301,10 @@ def test_export_import_round_trip(run, settings_set, settings, tmp_path, tmp_pat
     management.call_command('export_data', archive, stdout=io.StringIO())
     _flush_app_data()
     assert not any(m.objects.exists() for m in models)
-    run.log_file.delete(save=False)
+    session.log_file.delete(save=False)
     management.call_command('import_data', archive, yes=True, stdout=io.StringIO())
     assert rows() == before
-    assert ReflowRun.objects.get().log_file.read() == b'time,elapsed_s\n'
+    assert ReflowSession.objects.get().log_file.read() == b'time,elapsed_s\n'
 
 
 def test_old_archive_gets_the_r350():
@@ -317,3 +317,21 @@ def test_old_archive_gets_the_r350():
     OvenType.objects.get(name='Torch R350').full_clean()
     _upgrade_legacy_records(data)
     assert len(data) == 1                                 # not added twice
+
+
+def test_old_archive_with_a_run(session):
+    """An export from before reflow 0006 has a ReflowRun and its probe pass."""
+    ProbePass.objects.create(session=session, order=1, start_s=1, end_s=2)
+    data = json.loads(serializers.serialize('json', [session, *session.passes.all()]))
+    for obj in data:
+        if obj['model'] == 'reflow.reflowsession':
+            obj['model'] = 'reflow.reflowrun'
+            obj['fields']['run_uuid'] = obj['fields'].pop('session_uuid')
+        else:
+            obj['fields']['run'] = obj['fields'].pop('session')
+    ProbePass.objects.all().delete()
+    ReflowSession.objects.all().delete()
+    _upgrade_legacy_records(data)
+    for obj in serializers.deserialize('json', json.dumps([o for o in data if o['model'] != 'reflow.oventype'])):
+        obj.save()
+    assert ReflowSession.objects.get().passes.count() == 1

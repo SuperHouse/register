@@ -21,17 +21,17 @@ from api.auth import AuthByUserOrOvenApiKey
 from api.routes import router
 from device.schemas import Message
 from .models import (
-    Oven, OvenSettings, OvenSettingsVersion, ProbePass, ReflowProfile, ReflowRun,
+    Oven, OvenSettings, OvenSettingsVersion, ProbePass, ReflowProfile, ReflowSession,
 )
 from .schemas import (
-    OvenSchema, PassSchema, PassUploadSchema, RunSchema, RunUploadSchema, SettingsUploadSchema,
+    OvenSchema, PassSchema, PassUploadSchema, SessionSchema, SessionUploadSchema, SettingsUploadSchema,
     SettingsVersionSchema,
 )
 
 NO_ACCESS = {'message': 'API key does not have access to reflow ovens'}
 NO_OVEN = {'message': 'Give oven_id, or use the API key of an oven'}
-LOG_HEADER = b'time,elapsed_s,state,device,'    # OpenTorch, oven/runlog.py
-LOG_MAX_BYTES = 50 * 1024 * 1024                 # a real 33-minute run is 0.5 MB
+LOG_HEADER = b'time,elapsed_s,state,device,'    # OpenTorch, oven/sessionlog.py
+LOG_MAX_BYTES = 50 * 1024 * 1024                 # a real 33-minute session is 0.5 MB
 
 
 def _has_access(request):
@@ -190,19 +190,19 @@ def _check_log(log_file):
     if log_file.size > LOG_MAX_BYTES:
         raise ValidationError({'log_file': f'The log is larger than {LOG_MAX_BYTES // 1024 ** 2} MB.'})
     if log_file.read(len(LOG_HEADER)) != LOG_HEADER:
-        raise ValidationError({'log_file': 'This is not an OpenTorch run log.'})
+        raise ValidationError({'log_file': 'This is not an OpenTorch session log.'})
     log_file.seek(0)
 
 
-def _build_run(oven, data, log_file):
-    """The unsaved ReflowRun of an upload, checked."""
+def _build_session(oven, data, log_file):
+    """The unsaved ReflowSession of an upload, checked."""
     _check_log(log_file)
     snapshot = data.settings_snapshot
     for svs in (snapshot.zone_svs, *(r.zone_svs for r in snapshot.revisions)):
         if len(svs) != oven.oven_type.zone_count:
             raise ValidationError({'settings_snapshot': f'Give {oven.oven_type.zone_count} zone setpoints.'})
 
-    # A version that staff deleted in the meantime is no reason to refuse the run: the snapshot
+    # A version that staff deleted in the meantime is no reason to refuse the session: the snapshot
     # says what ran. One that exists but could not have run on this oven is a mistake.
     settings_version = OvenSettingsVersion.objects.select_related('settings__profile').filter(
         pk=data.settings_version_id).first()
@@ -217,62 +217,62 @@ def _build_run(oven, data, log_file):
     operator = None
     if data.operator_email:
         operator = get_user_model().objects.filter(email__iexact=data.operator_email).first()
-    run = ReflowRun(
-        oven=oven, run_uuid=data.run_uuid, settings_version=settings_version, profile=profile,
+    session = ReflowSession(
+        oven=oven, session_uuid=data.session_uuid, settings_version=settings_version, profile=profile,
         settings_snapshot=snapshot.dict(), operator=operator, operator_email=data.operator_email,
         started_from=data.started_from, heat_on_dt=data.heat_on_dt, ready_dt=data.ready_dt,
         heat_off_dt=data.heat_off_dt, end_reason=data.end_reason,
         fault_reason=data.fault_reason[:255],       # the log has all of it
         bus_misses=data.bus_misses, log_file=log_file)
-    run.full_clean(validate_constraints=False)      # a repeat is not an error
-    return run
+    session.full_clean(validate_constraints=False)      # a repeat is not an error
+    return session
 
 
 def _build_pass(data, order):
     probe_pass = ProbePass(order=order, **data.rounded())
-    probe_pass.full_clean(exclude=['run'])
+    probe_pass.full_clean(exclude=['session'])
     return probe_pass
 
 
-@router.post('reflow/runs/', auth=AuthByUserOrOvenApiKey(), response={
-    200: RunSchema, 201: RunSchema, 400: Message, 403: Message})
-def add_reflow_run(request, data: RunUploadSchema, log_file: File[UploadedFile], oven_id: int = None):
-    """A run that has ended, with its CSV log and the probe passes saved so far. The request is
+@router.post('reflow/sessions/', auth=AuthByUserOrOvenApiKey(), response={
+    200: SessionSchema, 201: SessionSchema, 400: Message, 403: Message})
+def add_reflow_session(request, data: SessionUploadSchema, log_file: File[UploadedFile], oven_id: int = None):
+    """A session that has ended, with its CSV log and the probe passes saved so far. The request is
     multipart/form-data: `data` (JSON) and `log_file`."""
     if not _has_access(request):
         return 403, NO_ACCESS
     oven = _calling_oven(request, oven_id)
     if oven is None:
         return 400, NO_OVEN
-    runs = ReflowRun.objects.filter(oven=oven, run_uuid=data.run_uuid)
-    if run := runs.first():
-        return 200, run
+    sessions = ReflowSession.objects.filter(oven=oven, session_uuid=data.session_uuid)
+    if session := sessions.first():
+        return 200, session
     try:
-        run = _build_run(oven, data, log_file)
+        session = _build_session(oven, data, log_file)
         passes = [_build_pass(p, order) for order, p in
                   enumerate(sorted(data.passes, key=lambda p: p.start_s), 1)]
     except ValidationError as e:
         return 400, {'message': _message(e)}
     try:
         with transaction.atomic():
-            run.save()
+            session.save()
             for probe_pass in passes:
-                probe_pass.run = run
+                probe_pass.session = session
                 probe_pass.save()
     except Exception as e:
         # The file is written before the row, and a rollback does not remove it.
-        if run.log_file._committed:
-            run.log_file.delete(save=False)
-        if isinstance(e, IntegrityError) and (first := runs.first()):
-            return 200, first       # the same run, uploaded twice at the same moment
+        if session.log_file._committed:
+            session.log_file.delete(save=False)
+        if isinstance(e, IntegrityError) and (first := sessions.first()):
+            return 200, first       # the same session, uploaded twice at the same moment
         raise
-    return 201, run
+    return 201, session
 
 
-@router.post('reflow/runs/{run_uuid}/passes/', auth=AuthByUserOrOvenApiKey(), response={
+@router.post('reflow/sessions/{session_uuid}/passes/', auth=AuthByUserOrOvenApiKey(), response={
     200: PassSchema, 201: PassSchema, 400: Message, 403: Message})
-def add_reflow_pass(request, run_uuid: UUID, data: PassUploadSchema, oven_id: int = None):
-    """A probe pass that the operator saved after its run was uploaded. A pass with the same
+def add_reflow_pass(request, session_uuid: UUID, data: PassUploadSchema, oven_id: int = None):
+    """A probe pass that the operator saved after its session was uploaded. A pass with the same
     start and end is the same pass."""
     if not _has_access(request):
         return 403, NO_ACCESS
@@ -280,13 +280,13 @@ def add_reflow_pass(request, run_uuid: UUID, data: PassUploadSchema, oven_id: in
     if oven is None:
         return 400, NO_OVEN
     with transaction.atomic():
-        run = get_object_or_404(ReflowRun.objects.select_for_update(), oven=oven, run_uuid=run_uuid)
+        session = get_object_or_404(ReflowSession.objects.select_for_update(), oven=oven, session_uuid=session_uuid)
         try:
-            probe_pass = _build_pass(data, (run.passes.aggregate(n=Max('order'))['n'] or 0) + 1)
+            probe_pass = _build_pass(data, (session.passes.aggregate(n=Max('order'))['n'] or 0) + 1)
         except ValidationError as e:
             return 400, {'message': _message(e)}
-        if same := run.passes.filter(start_s=probe_pass.start_s, end_s=probe_pass.end_s).first():
+        if same := session.passes.filter(start_s=probe_pass.start_s, end_s=probe_pass.end_s).first():
             return 200, same
-        probe_pass.run = run
+        probe_pass.session = session
         probe_pass.save()
     return 201, probe_pass

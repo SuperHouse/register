@@ -105,9 +105,9 @@ class SettingsUploadSchema(Schema):
 
 
 class RevisionSchema(Schema):
-    """A change of the settings during a draft run."""
+    """A change of the settings during a draft session."""
     revision: int
-    at_s: FiniteFloat       # elapsed_s in the run log
+    at_s: FiniteFloat       # elapsed_s in the session log
     zone_svs: list[int]
     belt_hz: FiniteFloat
 
@@ -145,8 +145,8 @@ class PassUploadSchema(Schema):
         return values
 
 
-class RunUploadSchema(Schema):
-    run_uuid: UUID
+class SessionUploadSchema(Schema):
+    session_uuid: UUID
     settings_version_id: int | None = None
     profile_id: int | None = None   # for a draft; otherwise the settings version has it
     settings_snapshot: SnapshotSchema
@@ -169,10 +169,10 @@ class PassSchema(Schema):
     revision: int | None
 
 
-class RunSchema(Schema):
-    """Register's copy of an uploaded run."""
+class SessionSchema(Schema):
+    """Register's copy of an uploaded session."""
     id: int
-    run_uuid: UUID
+    session_uuid: UUID
     settings_version_id: int | None
     profile_id: int | None
     uploaded_dt: datetime

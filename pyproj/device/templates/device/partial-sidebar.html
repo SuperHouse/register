@@ -114,24 +114,10 @@
                         </a>
                     </li>
                     <li class="nav-item">
-                        <a class="nav-link {% if app_name == 'reflow' and url_name|slice:":5" == "oven_" and url_name|slice:":9" != "oven_type" %}active{% endif %}"
-                           href="{% url 'reflow:oven_list' %}">
-                            <i class="nav-icon cil-fire"></i>
-                            Ovens
-                        </a>
-                    </li>
-                    <li class="nav-item">
-                        <a class="nav-link {% if app_name == 'reflow' and url_name|slice:":5" != "oven_" and url_name|slice:":4" != "run_" %}active{% endif %}"
+                        <a class="nav-link {% if app_name == 'reflow' and url_name|slice:":9" != "oven_type" %}active{% endif %}"
                            href="{% url 'reflow:profile_list' %}">
-                            <i class="nav-icon cil-chart-line"></i>
-                            Reflow Profiles
-                        </a>
-                    </li>
-                    <li class="nav-item">
-                        <a class="nav-link {% if app_name == 'reflow' and url_name|slice:":4" == "run_" %}active{% endif %}"
-                           href="{% url 'reflow:run_list' %}">
-                            <i class="nav-icon cil-history"></i>
-                            Reflow Runs
+                            <i class="nav-icon cil-fire"></i>
+                            Reflow
                         </a>
                     </li>
                     <li class="nav-item">

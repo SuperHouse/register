@@ -1,9 +1,9 @@
-{# Draws #run-chart from the JSON in #run-data (views._run_chart). #}
+{# Draws #session-chart from the JSON in #session-data (views._session_chart). #}
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
 <script>
     (function () {
         if (typeof Chart === 'undefined') return;
-        const run = JSON.parse(document.getElementById('run-data').textContent);
+        const session = JSON.parse(document.getElementById('session-data').textContent);
         const PROBE = '#2a78d6', HIGHLIGHT = '#eb6834', ZONE = '#a9a8a1', INK = '#6b6a65', GRID = '#e1e0d9';
         const BAND = 'rgba(42, 120, 214, 0.10)';
 
@@ -18,14 +18,14 @@
                 ctx.save();
                 ctx.font = '12px sans-serif';
                 ctx.fillStyle = BAND;
-                run.passes.forEach(pass => {
+                session.passes.forEach(pass => {
                     const left = x.getPixelForValue(pass.from), right = x.getPixelForValue(pass.to);
                     ctx.fillRect(left, area.top, right - left, area.height);
                     labels.push({x: (left + right) / 2, text: pass.text});
                 });
                 ctx.strokeStyle = INK;
                 ctx.lineWidth = 1;
-                run.markers.forEach(marker => {
+                session.markers.forEach(marker => {
                     const at = x.getPixelForValue(marker.x);
                     ctx.beginPath();
                     ctx.moveTo(at, area.top);
@@ -54,11 +54,11 @@
             borderWidth: width, pointRadius: 0, pointHoverRadius: 4, tension: 0,
         });
         const xy = points => points.map(([x, y]) => ({x, y}));
-        const datasets = Object.entries(run.zones).map(([name, points]) => line(name, xy(points), ZONE, 1, 3));
-        if (run.probe.length) datasets.push(line('Probe T1', xy(run.probe), PROBE, 2, 1));
-        const times = Object.values(run.zones).flatMap(points => [points[0][0], points[points.length - 1][0]]);
+        const datasets = Object.entries(session.zones).map(([name, points]) => line(name, xy(points), ZONE, 1, 3));
+        if (session.probe.length) datasets.push(line('Probe T1', xy(session.probe), PROBE, 2, 1));
+        const times = Object.values(session.zones).flatMap(points => [points[0][0], points[points.length - 1][0]]);
 
-        const chart = new Chart(document.getElementById('run-chart'), {
+        const chart = new Chart(document.getElementById('session-chart'), {
             type: 'line',
             data: {datasets},
             options: {
@@ -84,7 +84,7 @@
             plugins: [annotations],
         });
 
-        document.getElementById('run-zone').addEventListener('change', event => {
+        document.getElementById('session-zone').addEventListener('change', event => {
             chart.data.datasets.forEach(dataset => {
                 if (dataset.label === 'Probe T1') return;
                 const on = dataset.label === event.target.value;

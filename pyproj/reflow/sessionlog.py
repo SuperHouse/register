@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # Copyright (C) 2026 SuperHouse Automation Pty Ltd <info@superhouse.tv>
-"""Reads the CSV log of a run (written by OpenTorch's oven/runlog.py: one row per reading and per
-event) for the run page."""
+"""Reads the CSV log of a session (written by OpenTorch's oven/sessionlog.py: one row per reading and per
+event) for the session page."""
 import csv
 import io
 

@@ -1,4 +1,4 @@
-{# Draws #pass-chart from the JSON in #pass-data (views._pass_chart). partial-run-chart-js.html has loaded Chart.js: a log with a probe line has zones too. #}
+{# Draws #pass-chart from the JSON in #pass-data (views._pass_chart). partial-session-chart-js.html has loaded Chart.js: a log with a probe line has zones too. #}
 <script>
     (function () {
         if (typeof Chart === 'undefined') return;
@@ -58,7 +58,7 @@
             plugins: [liquidusLine],
         });
 
-        const select = document.getElementById('run-pass');
+        const select = document.getElementById('session-pass');
         if (select) select.addEventListener('change', () => {
             passes.forEach(dataset => style(dataset, dataset.label === select.value));
             chart.update();

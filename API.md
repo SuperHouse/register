@@ -494,22 +494,22 @@ POST /api/v1/reflow/settings/
 - `400`: A value is out of range or does not fit. `message` names the field
 - `404`: No such set for this type of oven. It can have been deleted: upload a new set without `based_on_id`
 - `409`: `based_on_id` is not the latest saved version, the set has a draft in the Register, or the name is in use. Nothing is changed. Upload the settings as a new set with another name
-- `401`, `403`, `422`: As for "Upload Run"
+- `401`, `403`, `422`: As for "Upload Session"
 
-#### Upload Run
+#### Upload Session
 ```http
-POST /api/v1/reflow/runs/
+POST /api/v1/reflow/sessions/
 ```
 
-**Description:** A run that has ended, with its log. The run always belongs to the calling oven.
+**Description:** A session that has ended, with its log. The session always belongs to the calling oven.
 
 **Body (`multipart/form-data`):**
 - `data`: JSON text, see below
-- `log_file`: The OpenTorch run log (CSV, at most 50 MB)
+- `log_file`: The OpenTorch session log (CSV, at most 50 MB)
 
 ```json
 {
-  "run_uuid": "6f1c2f0e-7d0a-4c43-9b51-0d2f4f0c8a11",
+  "session_uuid": "6f1c2f0e-7d0a-4c43-9b51-0d2f4f0c8a11",
   "settings_version_id": null,
   "profile_id": 2,
   "settings_snapshot": {
@@ -534,10 +534,10 @@ POST /api/v1/reflow/runs/
 }
 ```
 
-- `run_uuid`: Made by the oven when the run starts.
-- `settings_version_id`: The version that ran, or `null` for a draft. Upload new settings before the runs that used them. If the version was deleted in the Register, the run is stored without it.
+- `session_uuid`: Made by the oven when the session starts.
+- `settings_version_id`: The version that ran, or `null` for a draft. Upload new settings before the sessions that used them. If the version was deleted in the Register, the session is stored without it.
 - `profile_id`: The paste profile of a draft. Not used if there is a `settings_version_id`.
-- `settings_snapshot`: What ran. `zone_svs` and `belt_hz` are the values at heat-on. `revisions` has one entry per change of a draft during the run, with `at_s` = `elapsed_s` in the log.
+- `settings_snapshot`: What ran. `zone_svs` and `belt_hz` are the values at heat-on. `revisions` has one entry per change of a draft during the session, with `at_s` = `elapsed_s` in the log.
 - `started_from`: `KIOSK`, `LAN` or `CLI`. `end_reason`: `STOPPED`, `FAULT` or `NO_UI`.
 - Times must have a time zone. `heat_off_dt` can't be before `heat_on_dt`, and `ready_dt` (or `null`) must be between them.
 - `fault_reason` is cut to 255 characters.
@@ -547,7 +547,7 @@ POST /api/v1/reflow/runs/
 ```json
 {
   "id": 31,
-  "run_uuid": "6f1c2f0e-7d0a-4c43-9b51-0d2f4f0c8a11",
+  "session_uuid": "6f1c2f0e-7d0a-4c43-9b51-0d2f4f0c8a11",
   "settings_version_id": null,
   "profile_id": 2,
   "uploaded_dt": "2026-12-16T10:15:00Z",
@@ -557,24 +557,24 @@ POST /api/v1/reflow/runs/
 
 **Response Codes:**
 - `201`: Created
-- `200`: The Register already has this `run_uuid` from this oven. Nothing is changed, and the response is the existing run
-- `400`: A value is wrong, or `log_file` is not a run log. Nothing is stored
+- `200`: The Register already has this `session_uuid` from this oven. Nothing is changed, and the response is the existing session
+- `400`: A value is wrong, or `log_file` is not a session log. Nothing is stored
 - `401`: API key is missing or not valid
 - `403`: API key does not have access
 - `422`: A field is missing or has the wrong type
 
 **Example:**
 ```bash
-curl -H "X-API-Key: your-oven-key" -F "data=<run.json" -F "log_file=@run.csv" \
-  https://example.com/api/v1/reflow/runs/
+curl -H "X-API-Key: your-oven-key" -F "data=<session.json" -F "log_file=@session.csv" \
+  https://example.com/api/v1/reflow/sessions/
 ```
 
 #### Upload Probe Pass
 ```http
-POST /api/v1/reflow/runs/{run_uuid}/passes/
+POST /api/v1/reflow/sessions/{session_uuid}/passes/
 ```
 
-**Description:** A probe pass that the operator saved after the run was uploaded.
+**Description:** A probe pass that the operator saved after the session was uploaded.
 
 **Body (JSON):**
 ```json
@@ -585,17 +585,17 @@ POST /api/v1/reflow/runs/{run_uuid}/passes/
 }
 ```
 
-- `start_s` and `end_s`: `elapsed_s` in the run log.
+- `start_s` and `end_s`: `elapsed_s` in the session log.
 - A measure is `null` if the trace did not have it. The Register rounds rates to 2 decimals, and all other values to whole numbers.
 
 **Response:** `id`, `order`, `start_s`, `end_s` and `revision` of the pass.
 
 **Response Codes:**
 - `201`: Created
-- `200`: The run already has a pass with this start and end. Nothing is changed
+- `200`: The session already has a pass with this start and end. Nothing is changed
 - `400`: A value is wrong
-- `404`: This oven has not uploaded this run
-- `401`, `403`, `422`: As for "Upload Run"
+- `404`: This oven has not uploaded this session
+- `401`, `403`, `422`: As for "Upload Session"
 
 ### Device Endpoints
 

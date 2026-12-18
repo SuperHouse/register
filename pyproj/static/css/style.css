@@ -329,15 +329,18 @@ body.display-mode .body.flex-grow-1 {
     font-weight: 600;
 }
 
-/* Bordered panel a .nav-tabs strip sits directly on top of (no gap), so the
-   active tab's bottom border merges into the panel's top edge. */
+/* Bordered panel a .nav-tabs strip sits directly on top of (no gap). It has no top border: the
+   strip's bottom line is its top edge, and the active tab covers that line, so the tab opens
+   into the panel. Its border is the colour of the tabs' borders. The --cui-card-* variables
+   exist only inside .card, so it uses page-wide values. */
 .tab-panel {
-    background-color: var(--cui-card-bg);
-    border: var(--cui-border-width, 1px) solid var(--cui-card-border-color);
+    background-color: var(--cui-body-bg);
+    border: var(--cui-border-width, 1px) solid var(--cui-border-color);
+    border-top: 0;
     border-top-left-radius: 0;
     border-top-right-radius: 0;
-    border-bottom-left-radius: var(--cui-card-border-radius);
-    border-bottom-right-radius: var(--cui-card-border-radius);
+    border-bottom-left-radius: var(--cui-border-radius);
+    border-bottom-right-radius: var(--cui-border-radius);
     padding: 1.25rem;
 }
 
@@ -388,8 +391,8 @@ body.display-mode .body.flex-grow-1 {
     padding: 0.1rem 0.5rem;
 }
 
-/* Line colour keys beside the reflow run chart (reflow/run_detail.html) */
-.run-key {
+/* Line colour keys beside the reflow session chart (reflow/session_detail.html) */
+.session-key {
     display: inline-block;
     flex: none;
     width: 1.25rem;
@@ -398,7 +401,7 @@ body.display-mode .body.flex-grow-1 {
     vertical-align: middle;
 }
 
-.run-key-dashed {
+.session-key-dashed {
     height: 0;
     border-top: 2px dashed #6b6a65;
 }

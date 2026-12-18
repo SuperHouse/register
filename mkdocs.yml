@@ -38,7 +38,7 @@ nav:
     - Designs: user-guide/designs.md
     - Test Suites: user-guide/test-suites.md
     - Reflow Profiles: user-guide/reflow-profiles.md
-    - Reflow Runs: user-guide/reflow-runs.md
+    - Reflow Log: user-guide/reflow-log.md
     - Organisations: user-guide/organisations.md
     - Parts Library: user-guide/parts.md
     - Production Batches: user-guide/batches.md

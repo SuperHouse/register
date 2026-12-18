@@ -5,58 +5,58 @@
 {% endblock title %}
 
 {% block h1 %}
-    Ovens
+    Reflow
 {% endblock h1 %}
 
 {% block content %}
-    <p class="text-body-secondary">
-        Reflow ovens that run OpenTorch. Each oven has its own API key, which it uses to get its profiles from the
-        Register. Types of oven are managed in <a href="{% url 'reflow:oven_type_list' %}">Settings</a>.
-    </p>
+    {% include "reflow/partial-reflow-tabs.html" with tab="ovens" %}
 
-    <div class="card">
-        <div class="card-body overflow-x-auto">
-            <table class="table table-striped align-middle">
-                <thead>
-                    <tr class="highlight">
-                        <th style="width: 60px;"></th>
-                        <th>Name</th>
-                        <th>Type</th>
-                        <th>Notes</th>
-                        <th style="width: 90px;"></th>
-                    </tr>
-                </thead>
-                <tbody>
-                    {% for oven in ovens %}
-                        <tr>
-                            <td>#{{ oven.pk }}</td>
-                            <td>{{ oven.name }}</td>
-                            <td>{{ oven.oven_type }}</td>
-                            <td>{{ oven.notes }}</td>
-                            <td class="text-nowrap">
-                                <div class="d-flex gap-1">
-                                    <a href="{% url 'reflow:oven_edit' oven.pk %}" class="btn btn-sm btn-outline-secondary" title="Edit"><i class="cil-pencil"></i></a>
-                                    <a href="{% url 'reflow:oven_delete' oven.pk %}" class="btn btn-sm btn-outline-danger" title="Delete"><i class="cil-trash"></i></a>
-                                </div>
-                            </td>
-                        </tr>
-                    {% empty %}
-                        <tr><td colspan="5"><i>There are no ovens yet.</i></td></tr>
-                    {% endfor %}
-                </tbody>
-                <tbody>
+    <div class="tab-panel overflow-x-auto mb-4">
+        <p class="text-body-secondary">
+            Reflow ovens that run OpenTorch. Each oven has its own API key, which it uses to get its profiles from the
+            Register. Types of oven are managed in <a href="{% url 'reflow:oven_type_list' %}">Settings</a>.
+        </p>
+
+        <table class="table table-striped align-middle">
+            <thead>
+                <tr class="highlight">
+                    <th style="width: 60px;"></th>
+                    <th>Name</th>
+                    <th>Type</th>
+                    <th>Notes</th>
+                    <th style="width: 90px;"></th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for oven in ovens %}
                     <tr>
-                        <form method="post" action="{% url 'reflow:oven_add' %}" class="d-contents">
-                            {% csrf_token %}
-                            <td></td>
-                            <td>{{ form.name }}</td>
-                            <td>{{ form.oven_type }}</td>
-                            <td>{{ form.notes }}</td>
-                            <td><button type="submit" class="btn btn-sm btn-primary">Add</button></td>
-                        </form>
+                        <td>#{{ oven.pk }}</td>
+                        <td>{{ oven.name }}</td>
+                        <td>{{ oven.oven_type }}</td>
+                        <td>{{ oven.notes }}</td>
+                        <td class="text-nowrap">
+                            <div class="d-flex gap-1">
+                                <a href="{% url 'reflow:oven_edit' oven.pk %}" class="btn btn-sm btn-outline-secondary" title="Edit"><i class="cil-pencil"></i></a>
+                                <a href="{% url 'reflow:oven_delete' oven.pk %}" class="btn btn-sm btn-outline-danger" title="Delete"><i class="cil-trash"></i></a>
+                            </div>
+                        </td>
                     </tr>
-                </tbody>
-            </table>
-        </div>
+                {% empty %}
+                    <tr><td colspan="5"><i>There are no ovens yet.</i></td></tr>
+                {% endfor %}
+            </tbody>
+            <tbody>
+                <tr>
+                    <form method="post" action="{% url 'reflow:oven_add' %}" class="d-contents">
+                        {% csrf_token %}
+                        <td></td>
+                        <td>{{ form.name }}</td>
+                        <td>{{ form.oven_type }}</td>
+                        <td>{{ form.notes }}</td>
+                        <td><button type="submit" class="btn btn-sm btn-primary">Add</button></td>
+                    </form>
+                </tr>
+            </tbody>
+        </table>
     </div>
 {% endblock content %}
