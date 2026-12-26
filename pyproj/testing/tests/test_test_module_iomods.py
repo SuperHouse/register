@@ -1,0 +1,232 @@
+"""IOMOD VDD on Test Module Types (register#174): the model, the edit page, and the
+test-modules/{id}/ API endpoint that a tester reads before a run."""
+from decimal import Decimal
+
+import pytest
+from django.db import IntegrityError
+from django.urls import reverse
+
+from device.tests.test_api import TestClientWithAuth
+from device.tests.test_clients_only_see_own_data import create_users_and_user_data, staff_api_key
+from reflow.models import Oven, OvenType
+from testing.api import router
+from testing.models import Tester, TestModule, TestModuleType, TestModuleTypeIOMOD, TestStep
+
+
+@pytest.fixture
+def staff_user(django_user_model):
+    return django_user_model.objects.create_user(email='iomod-staff@example.com', password='staffy', is_staff=True)
+
+
+@pytest.fixture
+def plain_user(django_user_model):
+    return django_user_model.objects.create_user(email='iomod-plain@example.com', password='plainy')
+
+
+@pytest.fixture
+def module_type():
+    return TestModuleType.objects.create(name='AQS fixture', version='2')
+
+
+@pytest.fixture
+def module(module_type):
+    return TestModule.objects.create(module_type=module_type)
+
+
+def _vdd(module_type):
+    return {iomod.position: iomod.vdd for iomod in module_type.iomods.all()}
+
+
+def _post_vdd(client, module_type, values):
+    """POST the IOMOD form with every position, 'Not set' for any not in `values`."""
+    data = {f'vdd_{position}': values.get(position, '') for position, _label in TestStep.IOMOD_CHOICES}
+    return client.post(reverse('testing:test_module_type_iomod_save', args=[module_type.pk]), data)
+
+
+# ---- model ----
+
+
+@pytest.mark.django_db
+def test_one_row_per_position_per_module_type(module_type):
+    TestModuleTypeIOMOD.objects.create(module_type=module_type, position='B', vdd=Decimal('5.0'))
+
+    with pytest.raises(IntegrityError):
+        TestModuleTypeIOMOD.objects.create(module_type=module_type, position='B', vdd=Decimal('3.3'))
+
+
+@pytest.mark.django_db
+def test_positions_are_the_test_step_iomod_choices():
+    field = TestModuleTypeIOMOD._meta.get_field('position')
+    assert field.choices == TestStep.IOMOD_CHOICES
+
+
+@pytest.mark.django_db
+def test_deleting_a_module_type_deletes_its_iomods(module_type):
+    TestModuleTypeIOMOD.objects.create(module_type=module_type, position='B', vdd=Decimal('5.0'))
+
+    module_type.delete()
+
+    assert not TestModuleTypeIOMOD.objects.exists()
+
+
+# ---- edit page ----
+
+
+@pytest.mark.django_db
+def test_edit_page_shows_every_position_not_set_at_first(client, staff_user, module_type):
+    client.force_login(staff_user)
+
+    response = client.get(reverse('testing:test_module_type_edit', args=[module_type.pk]))
+
+    assert response.status_code == 200
+    form = response.context['iomod_form']
+    assert [position for position, _field in form.position_fields()] == [p for p, _l in TestStep.IOMOD_CHOICES]
+    assert all(field.value() == '' for _position, field in form.position_fields())
+
+
+@pytest.mark.django_db
+def test_save_sets_vdd_values(client, staff_user, module_type):
+    client.force_login(staff_user)
+
+    response = _post_vdd(client, module_type, {'B': '5.0', 'F': '3.3'})
+
+    assert response.status_code == 302
+    assert _vdd(module_type) == {'B': Decimal('5.0'), 'F': Decimal('3.3')}
+
+
+@pytest.mark.django_db
+def test_edit_page_shows_saved_values(client, staff_user, module_type):
+    TestModuleTypeIOMOD.objects.create(module_type=module_type, position='B', vdd=Decimal('5.0'))
+    client.force_login(staff_user)
+
+    response = client.get(reverse('testing:test_module_type_edit', args=[module_type.pk]))
+
+    fields = dict(response.context['iomod_form'].position_fields())
+    assert fields['B'].value() == '5.0'
+    assert fields['A'].value() == ''
+
+
+@pytest.mark.django_db
+def test_save_changes_a_value(client, staff_user, module_type):
+    TestModuleTypeIOMOD.objects.create(module_type=module_type, position='B', vdd=Decimal('5.0'))
+    client.force_login(staff_user)
+
+    _post_vdd(client, module_type, {'B': '3.3'})
+
+    assert _vdd(module_type) == {'B': Decimal('3.3')}
+
+
+@pytest.mark.django_db
+def test_not_set_deletes_the_row(client, staff_user, module_type):
+    TestModuleTypeIOMOD.objects.create(module_type=module_type, position='B', vdd=Decimal('5.0'))
+    client.force_login(staff_user)
+
+    _post_vdd(client, module_type, {})
+
+    assert _vdd(module_type) == {}
+
+
+@pytest.mark.django_db
+def test_an_invalid_value_changes_nothing(client, staff_user, module_type):
+    TestModuleTypeIOMOD.objects.create(module_type=module_type, position='B', vdd=Decimal('5.0'))
+    client.force_login(staff_user)
+
+    _post_vdd(client, module_type, {'B': '12', 'F': '3.3'})
+
+    assert _vdd(module_type) == {'B': Decimal('5.0')}
+
+
+@pytest.mark.django_db
+def test_save_is_staff_only(client, plain_user, module_type):
+    client.force_login(plain_user)
+
+    response = _post_vdd(client, module_type, {'B': '5.0'})
+
+    assert response.status_code == 302
+    assert _vdd(module_type) == {}
+
+
+@pytest.mark.django_db
+def test_save_is_post_only(client, staff_user, module_type):
+    client.force_login(staff_user)
+
+    response = client.get(reverse('testing:test_module_type_iomod_save', args=[module_type.pk]))
+
+    assert response.status_code == 405
+
+
+@pytest.mark.django_db
+def test_list_page_shows_positions_with_a_vdd(client, staff_user, module_type):
+    TestModuleTypeIOMOD.objects.create(module_type=module_type, position='B', vdd=Decimal('5.0'))
+    TestModuleTypeIOMOD.objects.create(module_type=module_type, position='F', vdd=Decimal('3.3'))
+    client.force_login(staff_user)
+
+    response = client.get(reverse('testing:test_module_type_list'))
+
+    assert 'B: 5 V, F: 3.3 V' in response.content.decode()
+
+
+# ---- API ----
+
+
+@pytest.fixture
+def tester_key():
+    tester = Tester.objects.create(name='Testomatic Bench 1')
+    return tester.regenerate_api_key()
+
+
+@pytest.mark.django_db
+def test_api_gives_the_module_type_and_set_positions_only(staff_api_key, module_type, module):
+    TestModuleTypeIOMOD.objects.create(module_type=module_type, position='F', vdd=Decimal('3.3'))
+    TestModuleTypeIOMOD.objects.create(module_type=module_type, position='B', vdd=Decimal('5.0'))
+    TestModuleTypeIOMOD.objects.create(module_type=module_type, position='C', vdd=None)
+
+    response = TestClientWithAuth(router, staff_api_key).get('get_test_module', kwargs={'module_id': module.pk})
+
+    assert response.status_code == 200
+    assert response.json() == {
+        'id': module.pk,
+        'module_type': {
+            'id': module_type.pk,
+            'name': 'AQS fixture',
+            'version': '2',
+            'iomods': [
+                {'position': 'B', 'vdd': 5.0},
+                {'position': 'F', 'vdd': 3.3},
+            ],
+        },
+    }
+
+
+@pytest.mark.django_db
+def test_api_accepts_a_tester_key(tester_key, module):
+    response = TestClientWithAuth(router, tester_key).get('get_test_module', kwargs={'module_id': module.pk})
+
+    assert response.status_code == 200
+    assert response.json()['module_type']['iomods'] == []
+
+
+@pytest.mark.django_db
+def test_api_refuses_a_non_staff_user_key(create_users_and_user_data, module):
+    api_client = TestClientWithAuth(router, create_users_and_user_data['api-key'])
+
+    response = api_client.get('get_test_module', kwargs={'module_id': module.pk})
+
+    assert response.status_code == 403
+
+
+@pytest.mark.django_db
+def test_api_refuses_an_oven_key(module):
+    oven = Oven.objects.create(name='Reflow 1', oven_type=OvenType.objects.get(name='Torch R350'))
+    oven.regenerate_api_key()
+
+    response = TestClientWithAuth(router, oven.api_key).get('get_test_module', kwargs={'module_id': module.pk})
+
+    assert response.status_code == 401
+
+
+@pytest.mark.django_db
+def test_api_unknown_module_is_404(staff_api_key):
+    response = TestClientWithAuth(router, staff_api_key).get('get_test_module', kwargs={'module_id': 9999})
+
+    assert response.status_code == 404

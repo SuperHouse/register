@@ -115,6 +115,26 @@ Downloads that Test Suite Package's ZIP archive — the same file as the Design 
 
 ---
 
+### Test Modules
+
+#### Get a Test Module
+
+```http
+GET /api/v1/test-modules/{id}/
+X-API-Key: your-key
+```
+
+Accepts a staff key or a Tester key. A non-staff user key gets `403`, and a key of another device type gets `401`. Returns the Test Module, its Test Module Type, and the VDD of each IOMOD position that has one set:
+
+```json
+{"id": 3, "module_type": {"id": 2, "name": "AQS fixture", "version": "2",
+ "iomods": [{"position": "B", "vdd": 5.0}, {"position": "F", "vdd": 3.3}]}}
+```
+
+A position that is not in `iomods` has no VDD set in Register. The tester then uses its own default (3.3V).
+
+---
+
 ### Operator login
 
 ```http

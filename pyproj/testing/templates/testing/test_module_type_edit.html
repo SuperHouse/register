@@ -42,6 +42,36 @@
 
             <div class="card mb-3">
                 <div class="card-body">
+                    <h5 class="card-title">IOMOD VDD</h5>
+                    <p class="text-body-secondary small">
+                        The Test Pin Carrier Board wiring of this module type sets the VDD of each IOMOD.
+                        A tester uses 3.3 V for a position that is not set.
+                    </p>
+                    <form method="post" action="{% url 'testing:test_module_type_iomod_save' module_type.pk %}">
+                        {% csrf_token %}
+                        <table class="table table-striped align-middle mb-3">
+                            <thead>
+                                <tr class="highlight">
+                                    <th style="width: 120px;">IOMOD</th>
+                                    <th>VDD</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% for position, field in iomod_form.position_fields %}
+                                    <tr>
+                                        <td><label for="{{ field.id_for_label }}">{{ position }}</label></td>
+                                        <td style="max-width: 160px;">{{ field }}</td>
+                                    </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                        <button type="submit" class="btn btn-primary">Save VDD</button>
+                    </form>
+                </div>
+            </div>
+
+            <div class="card mb-3">
+                <div class="card-body">
                     <h5 class="card-title">Compatible Designs</h5>
                     <table class="table table-striped align-middle mb-3">
                         <thead>

@@ -53,6 +53,7 @@ def test_non_staff_users_are_redirected(client, plain_user, tester, module_type,
         reverse('testing:test_module_type_delete', args=[module_type.pk]),
         reverse('testing:test_module_type_design_add', args=[module_type.pk]),
         reverse('testing:test_module_type_design_remove', args=[module_type.pk, design.pk]),
+        reverse('testing:test_module_type_iomod_save', args=[module_type.pk]),
     ]
     client.force_login(plain_user)
     for url in urls:

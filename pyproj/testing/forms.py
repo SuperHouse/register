@@ -1,12 +1,16 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # Copyright (C) 2026 SuperHouse Automation Pty Ltd <info@superhouse.tv>
 import ast
+from decimal import Decimal
 
 from django import forms
 from django.core.validators import RegexValidator
 
 from device.models import Design
-from .models import ManualCheck, Tester, TestModule, TestModuleType, TestStep, TestStepAsset, TestStepDiagnosticImage
+from .models import (
+    ManualCheck, Tester, TestModule, TestModuleType, TestModuleTypeIOMOD, TestStep, TestStepAsset,
+    TestStepDiagnosticImage,
+)
 
 # Used by the LED Spectral Reading step's MUX Addr/I2C Addr fields (issue #109) - a bare hex
 # string, with or without a "0x"/"0X" prefix.
@@ -39,6 +43,43 @@ class TestModuleTypeForm(forms.ModelForm):
             'name': forms.TextInput(attrs={'class': 'form-control'}),
             'version': forms.TextInput(attrs={'class': 'form-control'}),
         }
+
+
+class TestModuleTypeIOMODForm(forms.Form):
+    """The VDD of each IOMOD position on a TestModuleType (register#174): one selection per
+    position in TestStep.IOMOD_CHOICES, each "Not set", 3.3 V or 5 V. See TestModuleTypeIOMOD
+    for why "not set" is different from 3.3 V."""
+    __test__ = False  # not a test class, despite the Test* name matching pytest's pattern
+
+    NOT_SET = ''
+    VDD_CHOICES = [(NOT_SET, 'Not set')] + [(str(value), label) for value, label in TestModuleTypeIOMOD.VDD_CHOICES]
+
+    def __init__(self, *args, module_type, **kwargs):
+        super().__init__(*args, **kwargs)
+        current = {iomod.position: iomod.vdd for iomod in module_type.iomods.all()}
+        for position, _label in TestStep.IOMOD_CHOICES:
+            vdd = current.get(position)
+            self.fields[self.field_name(position)] = forms.ChoiceField(
+                label=position, required=False, choices=self.VDD_CHOICES,
+                initial=str(vdd) if vdd is not None else self.NOT_SET,
+                widget=forms.Select(attrs={'class': 'form-select form-select-sm'}),
+            )
+
+    @staticmethod
+    def field_name(position):
+        return f'vdd_{position}'
+
+    def position_fields(self):
+        """(position, bound field) pairs in position order, for the template."""
+        return [(position, self[self.field_name(position)]) for position, _label in TestStep.IOMOD_CHOICES]
+
+    def cleaned_vdd(self):
+        """{position: Decimal VDD or None} for every position."""
+        result = {}
+        for position, _label in TestStep.IOMOD_CHOICES:
+            value = self.cleaned_data.get(self.field_name(position)) or self.NOT_SET
+            result[position] = Decimal(value) if value != self.NOT_SET else None
+        return result
 
 
 class TestModuleForm(forms.ModelForm):

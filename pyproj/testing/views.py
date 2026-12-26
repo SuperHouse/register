@@ -18,11 +18,12 @@ from django.views.decorators.http import require_POST
 from device.models import Design
 from .forms import (
     CompatibleDesignAddForm, CopyTestStepsFromForm, ManualCheckForm, TesterForm, TestModuleForm,
-    TestModuleTypeForm, TestStepAssetAddForm, TestStepDiagnosticImageAddForm, TestStepForm, TestStepTypeAddForm,
+    TestModuleTypeForm, TestModuleTypeIOMODForm, TestStepAssetAddForm, TestStepDiagnosticImageAddForm, TestStepForm, TestStepTypeAddForm,
     TestSuiteSaveNewVersionForm,
 )
 from .models import (
-    ManualCheck, Tester, TestModule, TestModuleType, TestStep, TestStepAsset, TestStepDiagnosticImage, TestSuite,
+    ManualCheck, Tester, TestModule, TestModuleType, TestModuleTypeIOMOD, TestStep, TestStepAsset,
+    TestStepDiagnosticImage, TestSuite,
 )
 
 
@@ -44,7 +45,7 @@ def test_module_type_list(request):
     # Test module types are the abstract definitions, managed in Settings
     # (distinct from the concrete Testers/Test Modules in the Testers section).
     ctx = {
-        'module_types': TestModuleType.objects.prefetch_related('compatible_designs', 'modules'),
+        'module_types': TestModuleType.objects.prefetch_related('compatible_designs', 'modules', 'iomods'),
         'module_type_form': TestModuleTypeForm(prefix='module_type'),
     }
     return render(request, 'testing/test_module_type_list.html', ctx)
@@ -185,8 +186,32 @@ def test_module_type_edit(request, module_type_id):
         ),
         'design_form': CompatibleDesignAddForm(module_type=module_type),
         'modules': module_type.modules.all(),
+        'iomod_form': TestModuleTypeIOMODForm(module_type=module_type),
     }
     return render(request, 'testing/test_module_type_edit.html', ctx)
+
+
+@staff_member_required
+@require_POST
+def test_module_type_iomod_save(request, module_type_id):
+    """Saves the VDD of each IOMOD position (register#174). A position set to "Not set" has
+    its row deleted, since VDD is the only thing a TestModuleTypeIOMOD holds so far."""
+    module_type = get_object_or_404(TestModuleType, pk=module_type_id)
+    form = TestModuleTypeIOMODForm(request.POST, module_type=module_type)
+
+    if form.is_valid():
+        for position, vdd in form.cleaned_vdd().items():
+            if vdd is None:
+                module_type.iomods.filter(position=position).delete()
+            else:
+                TestModuleTypeIOMOD.objects.update_or_create(
+                    module_type=module_type, position=position, defaults={'vdd': vdd},
+                )
+        messages.success(request, 'IOMOD VDD values updated.')
+    else:
+        messages.warning(request, 'Some IOMOD VDD values were not valid. Nothing was changed.')
+
+    return redirect('testing:test_module_type_edit', module_type_id=module_type.pk)
 
 
 @staff_member_required

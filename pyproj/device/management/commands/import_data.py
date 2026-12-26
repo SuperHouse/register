@@ -19,7 +19,7 @@ def _flush_app_data(include_users=False):
     from device.models import DeviceEvent, DeviceAsset, DeviceImage, TestImage, TestRecord, Device, DesignAsset, Design
     from crm.models import Org
     from easy_thumbnails.models import Source, Thumbnail
-    from testing.models import ManualCheck, Tester, TestModule, TestModuleType, TestStep, TestSuite
+    from testing.models import ManualCheck, Tester, TestModule, TestModuleType, TestModuleTypeIOMOD, TestStep, TestSuite
     from project.models import Project
     from reflow.models import Oven, OvenSettings, OvenSettingsVersion, OvenType, ProbePass, ReflowProfile, ReflowSession
 
@@ -36,6 +36,7 @@ def _flush_app_data(include_users=False):
     OvenType.objects.all().delete()
     Project.objects.all().delete()
     TestModule.objects.all().delete()
+    TestModuleTypeIOMOD.objects.all().delete()
     TestModuleType.objects.all().delete()
     Tester.objects.all().delete()
     TestStep.objects.all().delete()

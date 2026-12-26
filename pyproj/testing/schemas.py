@@ -12,3 +12,21 @@ class TestSuiteSchema(Schema):
     version: int
     status: Literal['DRAFT', 'SAVED']
     created_dt: datetime
+
+
+class TestModuleTypeIOMODSchema(Schema):
+    """One IOMOD position with a VDD (register#174). A position that is not set is left out."""
+    position: str
+    vdd: float
+
+
+class TestModuleTypeSchema(Schema):
+    id: int
+    name: str
+    version: str
+    iomods: list[TestModuleTypeIOMODSchema]
+
+
+class TestModuleSchema(Schema):
+    id: int
+    module_type: TestModuleTypeSchema

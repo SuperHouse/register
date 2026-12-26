@@ -2,7 +2,7 @@
 # Copyright (C) 2026 SuperHouse Automation Pty Ltd <info@superhouse.tv>
 from django.contrib import admin
 
-from .models import ManualCheck, Tester, TestModule, TestModuleType, TestStep, TestSuite
+from .models import ManualCheck, Tester, TestModule, TestModuleType, TestModuleTypeIOMOD, TestStep, TestSuite
 
 
 @admin.register(Tester)
@@ -16,12 +16,17 @@ class TestModuleInline(admin.TabularInline):
     extra = 0
 
 
+class TestModuleTypeIOMODInline(admin.TabularInline):
+    model = TestModuleTypeIOMOD
+    extra = 0
+
+
 @admin.register(TestModuleType)
 class TestModuleTypeAdmin(admin.ModelAdmin):
     list_display = ['name', 'version']
     search_fields = ['name']
     filter_horizontal = ['compatible_designs']
-    inlines = [TestModuleInline]
+    inlines = [TestModuleTypeIOMODInline, TestModuleInline]
 
 
 @admin.register(TestModule)

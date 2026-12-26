@@ -24,6 +24,7 @@
                         <th style="width: 120px;">Version</th>
                         <th style="width: 170px;">Compatible Designs</th>
                         <th style="width: 120px;">Modules</th>
+                        <th style="width: 160px;">IOMOD VDD</th>
                         <th style="width: 90px;"></th>
                     </tr>
                 </thead>
@@ -35,6 +36,7 @@
                             <td>{{ module_type.version }}</td>
                             <td>{{ module_type.compatible_designs.count }}</td>
                             <td>{{ module_type.modules.count }}</td>
+                            <td>{% for iomod in module_type.iomods.all %}{% if iomod.vdd is not None %}{{ iomod.position }}: {{ iomod.get_vdd_display }}{% if not forloop.last %}, {% endif %}{% endif %}{% empty %}<span class="text-body-secondary">—</span>{% endfor %}</td>
                             <td class="text-nowrap">
                                 <div class="d-flex gap-1">
                                     <a href="{% url 'testing:test_module_type_edit' module_type.pk %}" class="btn btn-sm btn-outline-secondary" title="Edit">
@@ -48,7 +50,7 @@
                         </tr>
                     {% empty %}
                         <tr>
-                            <td colspan="6"><i>There are no test module types yet.</i></td>
+                            <td colspan="7"><i>There are no test module types yet.</i></td>
                         </tr>
                     {% endfor %}
                 </tbody>
@@ -59,7 +61,7 @@
                             <td></td>
                             <td>{{ module_type_form.name }}</td>
                             <td>{{ module_type_form.version }}</td>
-                            <td colspan="2"></td>
+                            <td colspan="3"></td>
                             <td>
                                 <button type="submit" class="btn btn-sm btn-primary">Add</button>
                             </td>

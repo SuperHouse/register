@@ -2,6 +2,7 @@
 # Copyright (C) 2026 SuperHouse Automation Pty Ltd <info@superhouse.tv>
 import os
 import secrets
+from decimal import Decimal
 
 from django.db import models
 from django.utils import timezone
@@ -430,3 +431,37 @@ class TestStepDiagnosticImage(models.Model):
     @property
     def filename(self):
         return os.path.basename(self.image.name)
+
+
+class TestModuleTypeIOMOD(models.Model):
+    """One IOMOD position on a TestModuleType (register#174). The Test Pin Carrier Board wiring
+    of the type sets each IOMOD's VDD to 3.3V or 5V, the same for every physical TestModule of
+    that type. A tester needs it: at the 2x ADC range the VDD limits the voltage the module can
+    measure (testomatic-io#9), and the driver cannot read it.
+
+    A child model rather than a JSON field on TestModuleType, so that a position can later hold
+    more, e.g. the chip type or named sensed inputs with their dividers (register#173).
+
+    "Not set" (vdd null) is kept separate from 3.3V: a tester uses 3.3V for a position that is
+    not set, because that is safe, but the edit page shows which positions nobody has checked. A
+    row exists only for a position with a value; clearing the value deletes the row."""
+    __test__ = False  # not a test class, despite the Test* name matching pytest's pattern
+
+    VDD_3V3 = Decimal('3.3')
+    VDD_5V = Decimal('5.0')
+    VDD_CHOICES = [(VDD_3V3, '3.3 V'), (VDD_5V, '5 V')]
+
+    module_type = models.ForeignKey(TestModuleType, on_delete=models.CASCADE, related_name='iomods')
+    # The same choices as a Test Step's IOMOD, so one change to TestStep.IOMOD_CHOICES (A-G for
+    # the current chassis) updates both.
+    position = models.CharField(max_length=1, choices=TestStep.IOMOD_CHOICES)
+    vdd = models.DecimalField(max_digits=2, decimal_places=1, choices=VDD_CHOICES, null=True, blank=True)
+
+    class Meta:
+        ordering = ['module_type', 'position']
+        constraints = [
+            models.UniqueConstraint(fields=['module_type', 'position'], name='unique_module_type_iomod_position'),
+        ]
+
+    def __str__(self):
+        return f'{self.module_type} IOMOD {self.position}: {self.get_vdd_display() or "not set"}'

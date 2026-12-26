@@ -333,6 +333,50 @@ GET /api/v1/test-suites/{suite_id}/download/
 curl -H "X-API-Key: your-key" -o test-suite.zip https://example.com/api/v1/test-suites/7/download/
 ```
 
+### Test Module Endpoints
+
+#### Get Test Module
+```http
+GET /api/v1/test-modules/{module_id}/
+```
+
+**Description:** Get one physical Test Module and its Test Module Type, with the VDD of each IOMOD position (register#174). A tester reads this before a run. The wiring on the Test Module's Test Pin Carrier Board sets each IOMOD's VDD to 3.3V or 5V, and the tester cannot read it from the hardware. At the 2x ADC range, VDD limits the voltage that the IOMOD can measure.
+
+**Headers:**
+- `X-API-Key`: A staff API key or a `Tester` key (required)
+
+**Path Parameters:**
+- `module_id`: Test Module primary key
+
+**Response:**
+```json
+{
+  "id": 3,
+  "module_type": {
+    "id": 2,
+    "name": "AQS fixture",
+    "version": "2",
+    "iomods": [
+      {"position": "B", "vdd": 5.0},
+      {"position": "F", "vdd": 3.3}
+    ]
+  }
+}
+```
+
+`iomods` lists only the positions that have a VDD set, in position order. A position that is not in the list has no value in Register. The tester then uses its own default (3.3V in testomatic-io). `vdd` is a number in volts: `3.3` or `5.0`.
+
+**Response Codes:**
+- `200`: Success
+- `401`: Unknown key, or a key of another device type (for example an `Oven` key)
+- `403`: User API key does not have staff access
+- `404`: Test Module not found
+
+**Example:**
+```bash
+curl -H "X-API-Key: your-key" https://example.com/api/v1/test-modules/3/
+```
+
 ### Reflow Oven Endpoints
 
 For a reflow oven that runs OpenTorch. An oven calls them with its own `Oven` key and gets only its own data: itself, and the settings for its type of oven. A staff user's key can also call them. A non-staff user's key gets `403`.
