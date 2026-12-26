@@ -266,9 +266,42 @@ for this. Example: for a 5 V supply that must be within ±5% (4.75 V to 5.25 V),
 
 #### Large resistor values
 
-The ADC input loads the divider, so a divider with very large resistors can read low. A maximum
-resistor value has not been checked against the AD5593R datasheet yet. When you use a new
-divider, compare the step's reading with a meter.
+Before each conversion, the AD5593R charges a sampling capacitor from the IOMOD pin. The divider
+must supply this charge. If the resistors are too large, the capacitor does not charge fully, and
+the reading moves towards the previous reading on that ADC.
+
+To check a divider, calculate its source resistance: `upper × lower ÷ (upper + lower)`. For
+example, 20k/10k gives 6.7 kΩ, and 100k/100k gives 50 kΩ.
+
+- Keep the source resistance at 100 kΩ or less. This value gives a margin of about 10 times below
+  the calculated limit (see the basis below).
+- If the tester has testomatic-io 0.2.0 or earlier, keep the source resistance at 25 kΩ or less.
+  Those versions do not enable the ADC buffer.
+- If the divider must be larger, add a 100 nF capacitor from the IOMOD pin to ground on the Test
+  Pin Carrier Board. The capacitor supplies the charge. It also makes the pin voltage change
+  slowly: after the signal changes, wait at least 10 × source resistance × 100 nF before the step
+  reads. For a 1 MΩ source resistance, this is 1 s.
+- The divider takes a current of `signal ÷ (upper + lower)` from the board under test. Make sure
+  that the signal can supply it.
+- The ADC buffer has a dead band of 0 V to 5 mV at the pin. Through a divider, the step cannot
+  read a signal below `5 mV × (upper + lower) ÷ lower`. This matters only for a window near 0 V.
+
+When you use a new divider, compare the step's reading with a meter.
+
+Basis (AD5593R data sheet, Rev. H, "Calculating ADC Input Current"): the testomatic-io driver
+enables the ADC buffer, so the pin charges 5.8 pF. Without the buffer it charges 28.9 pF. To
+settle within half of one 12-bit step, the pin needs 9 time constants. The data sheet guarantees
+a track time of only 500 ns. In the tester, the track time is longer: the driver writes the
+sequence register, then the register pointer, then reads, so the channel tracks for at least 27
+I2C clocks.
+
+| Track time                       | With buffer (5.8 pF) | Without buffer (28.9 pF) |
+|----------------------------------|----------------------|--------------------------|
+| 500 ns (data sheet minimum)      | 9.6 kΩ               | 1.9 kΩ                   |
+| 67.5 µs (27 clocks at 400 kHz)   | 1.3 MΩ               | 259 kΩ                   |
+| 270 µs (27 clocks at 100 kHz)    | 5.2 MΩ               | 1 MΩ                     |
+
+The leakage current of an ADC pin is 1 nA, which gives 0.1 mV of error at 100 kΩ.
 
 ### Control Power Rail
 
