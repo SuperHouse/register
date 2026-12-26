@@ -218,6 +218,58 @@ Reads a power rail's current draw and checks it falls within a range.
 | Min mA | Yes | Lowest acceptable current |
 | Max mA | Yes | Highest acceptable current |
 
+### Read Sensed Voltage
+
+Reads a signal through a voltage divider on an IOMOD analog input, and checks it falls within a
+range. Use it for a signal that can be higher than the IOMOD can measure directly, for example a
+5 V supply. The two resistors are on the Test Pin Carrier Board of the Test Module.
+
+| Field | Required | Description |
+|---|---|---|
+| IOMOD | Yes | IOMOD identifier, A through G |
+| Pin | Yes | Pin number, 0 through 7 |
+| Upper resistor (Ω) | Yes | The resistor between the signal and the IOMOD pin |
+| Lower resistor (Ω) | Yes | The resistor between the IOMOD pin and ground |
+| Min V | Yes | Lowest acceptable signal voltage, before the divider |
+| Max V | Yes | Highest acceptable signal voltage, before the divider |
+
+The tester reads the pin voltage and calculates the signal voltage from the two resistor values.
+It averages 8 readings. The step shows the signal voltage, not the raw ADC value.
+
+#### Choosing the divider
+
+The voltage at the pin is `signal × lower ÷ (upper + lower)`. At Max V, this voltage must be
+below the full scale of the IOMOD. For the AD5593R IOMOD, the full scale depends on the IOMOD VDD
+that is set for the Test Module Type:
+
+| IOMOD VDD | Usable full scale at the pin |
+|---|---|
+| 3.3 V | 3.13 V |
+| 5 V | 4.75 V |
+
+These values are 5% below VDD, because the real VDD can be lower than nominal. If no VDD is set
+for the position, the tester uses 3.3 V.
+
+Example: a 5 V supply with a window of 4.75 V to 5.25 V, on a 3.3 V IOMOD. With 10k/10k, the pin
+sees 2.63 V at Max V. This is below 3.13 V, so the divider is correct.
+
+If the IOMOD cannot measure Max V through the divider, the step fails before it reads, with the
+message "Cannot measure up to …". Change the divider, or check the IOMOD VDD of the Test Module
+Type. A reading at the top of the ADC range fails as "over range".
+
+#### Resistor tolerance
+
+Resistor tolerance changes the divider ratio. With 1% resistors, the ratio can be up to about 2%
+wrong, so the step reads up to about 2% high or low. Make the Min V and Max V window wider to allow
+for this. Example: for a 5 V supply that must be within ±5% (4.75 V to 5.25 V), use 4.65 V to
+5.36 V with 1% resistors. Check that the IOMOD can still measure the new Max V.
+
+#### Large resistor values
+
+The ADC input loads the divider, so a divider with very large resistors can read low. A maximum
+resistor value has not been checked against the AD5593R datasheet yet. When you use a new
+divider, compare the step's reading with a meter.
+
 ### Control Power Rail
 
 Turns a power rail on or off.

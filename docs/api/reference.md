@@ -117,6 +117,15 @@ Downloads that Test Suite Package's ZIP archive — the same file as the Design 
 
 ### Test Modules
 
+#### List Test Modules
+
+```http
+GET /api/v1/test-modules/
+X-API-Key: your-key
+```
+
+Returns every Test Module, in the same shape as "Get a Test Module" below. A tester uses this list to select the fitted Test Module.
+
 #### Get a Test Module
 
 ```http
@@ -127,7 +136,7 @@ X-API-Key: your-key
 Accepts a staff key or a Tester key. A non-staff user key gets `403`, and a key of another device type gets `401`. Returns the Test Module, its Test Module Type, and the VDD of each IOMOD position that has one set:
 
 ```json
-{"id": 3, "module_type": {"id": 2, "name": "AQS fixture", "version": "2",
+{"id": 3, "notes": "Bench 2", "module_type": {"id": 2, "name": "AQS fixture", "version": "2",
  "iomods": [{"position": "B", "vdd": 5.0}, {"position": "F", "vdd": 3.3}]}}
 ```
 

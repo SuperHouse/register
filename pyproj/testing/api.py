@@ -47,29 +47,55 @@ def download_test_suite(request, suite_id: int):
     return build_test_suite_package_response(suite)
 
 
-@router.get('test-modules/{module_id}/', auth=AuthByUserOrTesterApiKey(),
-            response={200: TestModuleSchema, 403: Message})
-def get_test_module(request, module_id: int):
-    """A physical Test Module and the IOMOD VDD values of its type (register#174), so a tester can
-    set each IOMOD's VDD before a run (testomatic-runner#5). Only positions with a VDD are listed;
-    a missing position is "not set", and the tester uses its driver's safe default (3.3V).
-
-    Accepts a staff user's key or a Tester's own key. A Tester key is not scoped: Test Modules
-    have no org, and any tester may be fitted with any module."""
-    if not (isinstance(request.auth, Tester) or request.auth.is_staff):
-        return 403, {'message': 'API key does not have access to Test Modules'}
-
-    module = get_object_or_404(TestModule.objects.select_related('module_type'), pk=module_id)
+def _test_module_payload(module):
+    """The TestModuleSchema shape for one Test Module (register#174). Only positions with a VDD
+    are listed; a missing position is "not set", and the tester uses its driver's safe default
+    (3.3V)."""
     module_type = module.module_type
     return {
         'id': module.pk,
+        'notes': module.notes or '',
         'module_type': {
             'id': module_type.pk,
             'name': module_type.name,
             'version': module_type.version,
             'iomods': [
                 {'position': iomod.position, 'vdd': float(iomod.vdd)}
-                for iomod in module_type.iomods.exclude(vdd=None)
+                for iomod in module_type.iomods.all()
+                if iomod.vdd is not None
             ],
         },
     }
+
+
+def _can_read_test_modules(auth):
+    """A staff user's key or a Tester's own key. A Tester key is not scoped: Test Modules have
+    no org, and any tester may be fitted with any module."""
+    return isinstance(auth, Tester) or auth.is_staff
+
+
+_TEST_MODULE_FORBIDDEN = {'message': 'API key does not have access to Test Modules'}
+
+
+@router.get('test-modules/', auth=AuthByUserOrTesterApiKey(),
+            response={200: list[TestModuleSchema], 403: Message})
+def list_test_modules(request):
+    """Every physical Test Module, with the IOMOD VDD values of its type (testomatic-ui#22). A
+    tester shows this list so that the operator can select the fitted Test Module."""
+    if not _can_read_test_modules(request.auth):
+        return 403, _TEST_MODULE_FORBIDDEN
+
+    modules = TestModule.objects.select_related('module_type').prefetch_related('module_type__iomods').order_by('pk')
+    return [_test_module_payload(module) for module in modules]
+
+
+@router.get('test-modules/{module_id}/', auth=AuthByUserOrTesterApiKey(),
+            response={200: TestModuleSchema, 403: Message})
+def get_test_module(request, module_id: int):
+    """One physical Test Module and the IOMOD VDD values of its type (register#174), so a tester
+    can set each IOMOD's VDD before a run (testomatic-runner#5)."""
+    if not _can_read_test_modules(request.auth):
+        return 403, _TEST_MODULE_FORBIDDEN
+
+    module = get_object_or_404(TestModule.objects.select_related('module_type'), pk=module_id)
+    return _test_module_payload(module)

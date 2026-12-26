@@ -186,6 +186,7 @@ def test_api_gives_the_module_type_and_set_positions_only(staff_api_key, module_
     assert response.status_code == 200
     assert response.json() == {
         'id': module.pk,
+        'notes': '',
         'module_type': {
             'id': module_type.pk,
             'name': 'AQS fixture',
@@ -230,3 +231,33 @@ def test_api_unknown_module_is_404(staff_api_key):
     response = TestClientWithAuth(router, staff_api_key).get('get_test_module', kwargs={'module_id': 9999})
 
     assert response.status_code == 404
+
+
+@pytest.mark.django_db
+def test_api_lists_every_module_with_its_iomods(staff_api_key, module_type, module):
+    TestModuleTypeIOMOD.objects.create(module_type=module_type, position='B', vdd=Decimal('5.0'))
+    other_type = TestModuleType.objects.create(name='Bare fixture', version='1')
+    other = TestModule.objects.create(module_type=other_type, notes='Spare, shelf 3')
+
+    response = TestClientWithAuth(router, staff_api_key).get('list_test_modules')
+
+    assert response.status_code == 200
+    assert [(m['id'], m['notes'], m['module_type']['name'], m['module_type']['iomods']) for m in response.json()] == [
+        (module.pk, '', 'AQS fixture', [{'position': 'B', 'vdd': 5.0}]),
+        (other.pk, 'Spare, shelf 3', 'Bare fixture', []),
+    ]
+
+
+@pytest.mark.django_db
+def test_api_list_accepts_a_tester_key(tester_key, module):
+    response = TestClientWithAuth(router, tester_key).get('list_test_modules')
+
+    assert response.status_code == 200
+    assert [m['id'] for m in response.json()] == [module.pk]
+
+
+@pytest.mark.django_db
+def test_api_list_refuses_a_non_staff_user_key(create_users_and_user_data):
+    api_client = TestClientWithAuth(router, create_users_and_user_data['api-key'])
+
+    assert api_client.get('list_test_modules').status_code == 403

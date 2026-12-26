@@ -168,7 +168,7 @@
                             </div>
                         </div>
 
-                        <div data-step-type-fields="READ_RAIL_VOLTAGE">
+                        <div data-step-type-fields="READ_RAIL_VOLTAGE READ_SENSED_VOLTAGE">
                             <div class="row">
                                 <div class="col mb-3">
                                     <label for="{{ form.min_v.id_for_label }}" class="form-label">{{ form.min_v.label }}</label>
@@ -218,7 +218,7 @@
                             IOMOD and Pin are shared by all four IOMOD step types below, rendered once
                             to avoid duplicate widget ids / duplicate POSTed values.
                         {% endcomment %}
-                        <div data-step-type-fields="IOMOD_ANALOG_READ IOMOD_DIGITAL_READ IOMOD_DIGITAL_WRITE IOMOD_ANALOG_WRITE">
+                        <div data-step-type-fields="IOMOD_ANALOG_READ IOMOD_DIGITAL_READ IOMOD_DIGITAL_WRITE IOMOD_ANALOG_WRITE READ_SENSED_VOLTAGE">
                             <div class="row">
                                 <div class="col mb-3">
                                     <label for="{{ form.iomod.id_for_label }}" class="form-label">{{ form.iomod.label }}</label>
@@ -231,6 +231,27 @@
                                     {% if form.pin.errors %}<div class="text-danger small">{{ form.pin.errors }}</div>{% endif %}
                                 </div>
                             </div>
+                        </div>
+
+                        <div data-step-type-fields="READ_SENSED_VOLTAGE">
+                            <div class="row">
+                                <div class="col mb-3">
+                                    <label for="{{ form.r_upper_ohms.id_for_label }}" class="form-label">{{ form.r_upper_ohms.label }}</label>
+                                    {{ form.r_upper_ohms }}
+                                    <div class="form-text">{{ form.r_upper_ohms.help_text }}</div>
+                                    {% if form.r_upper_ohms.errors %}<div class="text-danger small">{{ form.r_upper_ohms.errors }}</div>{% endif %}
+                                </div>
+                                <div class="col mb-3">
+                                    <label for="{{ form.r_lower_ohms.id_for_label }}" class="form-label">{{ form.r_lower_ohms.label }}</label>
+                                    {{ form.r_lower_ohms }}
+                                    <div class="form-text">{{ form.r_lower_ohms.help_text }}</div>
+                                    {% if form.r_lower_ohms.errors %}<div class="text-danger small">{{ form.r_lower_ohms.errors }}</div>{% endif %}
+                                </div>
+                            </div>
+                            <p class="form-text">
+                                Min V and Max V are limits for the signal, before the divider. The Test Runner
+                                checks at run time that the IOMOD can measure Max V through this divider.
+                            </p>
                         </div>
 
                         <div data-step-type-fields="IOMOD_ANALOG_READ">

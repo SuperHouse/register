@@ -29,4 +29,5 @@ class TestModuleTypeSchema(Schema):
 
 class TestModuleSchema(Schema):
     id: int
+    notes: str
     module_type: TestModuleTypeSchema

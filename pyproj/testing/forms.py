@@ -244,6 +244,17 @@ class TestStepForm(forms.ModelForm):
                               widget=forms.NumberInput(attrs={'class': 'form-control', 'step': 'any'}))
     max_v = forms.FloatField(required=False, label='Max V',
                               widget=forms.NumberInput(attrs={'class': 'form-control', 'step': 'any'}))
+    # register#173: the voltage divider on the Test Pin Carrier Board in front of the IOMOD pin.
+    r_upper_ohms = forms.IntegerField(
+        required=False, min_value=1, label='Upper resistor (Ω)',
+        help_text='Between the signal and the IOMOD pin.',
+        widget=forms.NumberInput(attrs={'class': 'form-control'}),
+    )
+    r_lower_ohms = forms.IntegerField(
+        required=False, min_value=1, label='Lower resistor (Ω)',
+        help_text='Between the IOMOD pin and ground.',
+        widget=forms.NumberInput(attrs={'class': 'form-control'}),
+    )
     min_ma = forms.FloatField(required=False, label='Min mA',
                                widget=forms.NumberInput(attrs={'class': 'form-control', 'step': 'any'}))
     max_ma = forms.FloatField(required=False, label='Max mA',
@@ -330,6 +341,10 @@ class TestStepForm(forms.ModelForm):
         TestStep.BEEP: {'required': ['duration_ms'], 'optional': ['count']},
         TestStep.READ_RAIL_VOLTAGE: {'required': ['rail', 'min_v', 'max_v'], 'optional': []},
         TestStep.READ_RAIL_CURRENT: {'required': ['rail', 'min_ma', 'max_ma'], 'optional': []},
+        TestStep.READ_SENSED_VOLTAGE: {
+            'required': ['iomod', 'pin', 'r_upper_ohms', 'r_lower_ohms', 'min_v', 'max_v'],
+            'optional': [],
+        },
         TestStep.CONTROL_POWER_RAIL: {'required': ['rail', 'action'], 'optional': []},
         TestStep.PYTHON: {'required': ['python_code'], 'optional': []},
         TestStep.IOMOD_ANALOG_READ: {'required': ['iomod', 'pin'], 'optional': ['expect_min', 'expect_max']},
@@ -409,6 +424,13 @@ class TestStepForm(forms.ModelForm):
                 ast.parse(config['python_code'])
             except SyntaxError as e:
                 self.add_error('python_code', f'Invalid Python syntax: {e}')
+
+        # register#173: Register cannot check the range against the ADC (it does not know the
+        # chip on the IOMOD); the Test Runner does that at run time. This only catches a window
+        # that can never pass.
+        if (cleaned.get('step_type') == TestStep.READ_SENSED_VOLTAGE
+                and 'min_v' in config and 'max_v' in config and config['min_v'] >= config['max_v']):
+            self.add_error('max_v', 'Max V must be more than Min V.')
 
         cleaned['config'] = config
         return cleaned

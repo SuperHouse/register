@@ -156,6 +156,7 @@ class TestStep(models.Model):
     BEEP = 'BEEP'
     READ_RAIL_VOLTAGE = 'READ_RAIL_VOLTAGE'
     READ_RAIL_CURRENT = 'READ_RAIL_CURRENT'
+    READ_SENSED_VOLTAGE = 'READ_SENSED_VOLTAGE'
     CONTROL_POWER_RAIL = 'CONTROL_POWER_RAIL'
     PYTHON = 'PYTHON'
     IOMOD_ANALOG_READ = 'IOMOD_ANALOG_READ'
@@ -173,6 +174,7 @@ class TestStep(models.Model):
         (BEEP, 'Beep'),
         (READ_RAIL_VOLTAGE, 'Read Rail Voltage'),
         (READ_RAIL_CURRENT, 'Read Rail Current'),
+        (READ_SENSED_VOLTAGE, 'Read Sensed Voltage'),
         (CONTROL_POWER_RAIL, 'Control Power Rail'),
         (PYTHON, 'Python'),
         (IOMOD_ANALOG_READ, 'IOMOD Analog Read'),
@@ -203,6 +205,8 @@ class TestStep(models.Model):
         BEEP: '#fd7e14',
         READ_RAIL_VOLTAGE: '#198754',
         READ_RAIL_CURRENT: '#20c997',
+        # register#173: a darker green next to READ_RAIL_VOLTAGE, since both measure a voltage.
+        READ_SENSED_VOLTAGE: '#146c43',
         CONTROL_POWER_RAIL: '#dc3545',
         PYTHON: '#6f42c1',
         IOMOD_DIGITAL_READ: '#0dcaf0',
@@ -299,6 +303,12 @@ class TestStep(models.Model):
             return f"{c.get('rail', '?')}: {c.get('min_v', '?')}–{c.get('max_v', '?')} V"
         if self.step_type == self.READ_RAIL_CURRENT:
             return f"{c.get('rail', '?')}: {c.get('min_ma', '?')}–{c.get('max_ma', '?')} mA"
+        if self.step_type == self.READ_SENSED_VOLTAGE:
+            return (
+                f"IOMOD {c.get('iomod', '?')} Pin {c.get('pin', '?')} via "
+                f"{self._ohms_summary(c.get('r_upper_ohms'))}/{self._ohms_summary(c.get('r_lower_ohms'))}: "
+                f"{c.get('min_v', '?')}–{c.get('max_v', '?')} V"
+            )
         if self.step_type == self.CONTROL_POWER_RAIL:
             return f"{c.get('rail', '?')}: {c.get('action', '?')}"
         if self.step_type == self.PYTHON:
@@ -331,6 +341,17 @@ class TestStep(models.Model):
         if len(text) > max_len:
             return text[:max_len - 3] + '...'
         return text
+
+    @staticmethod
+    def _ohms_summary(ohms):
+        """A resistor value in the usual short form for a config summary, e.g. 20000 -> "20k",
+        4700 -> "4.7k", 470 -> "470", 1000000 -> "1M" (register#173)."""
+        if ohms is None:
+            return '?'
+        for divisor, suffix in ((1_000_000, 'M'), (1_000, 'k')):
+            if ohms >= divisor:
+                return f'{ohms / divisor:g}{suffix}'
+        return f'{ohms:g}'
 
     @staticmethod
     def _range_summary(lo, hi):

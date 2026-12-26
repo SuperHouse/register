@@ -335,6 +335,28 @@ curl -H "X-API-Key: your-key" -o test-suite.zip https://example.com/api/v1/test-
 
 ### Test Module Endpoints
 
+Both endpoints accept a staff API key or a `Tester` key. A non-staff user key gets `403`, and a key of another device type gets `401`.
+
+#### List Test Modules
+```http
+GET /api/v1/test-modules/
+```
+
+**Description:** Get every physical Test Module, in `id` order, each in the same shape as "Get Test Module" below (testomatic-ui#22). A tester shows this list so that the operator can select the fitted Test Module.
+
+**Headers:**
+- `X-API-Key`: A staff API key or a `Tester` key (required)
+
+**Response Codes:**
+- `200`: Success, a list of Test Modules
+- `401`: Unknown key, or a key of another device type
+- `403`: User API key does not have staff access
+
+**Example:**
+```bash
+curl -H "X-API-Key: your-key" https://example.com/api/v1/test-modules/
+```
+
 #### Get Test Module
 ```http
 GET /api/v1/test-modules/{module_id}/
@@ -352,6 +374,7 @@ GET /api/v1/test-modules/{module_id}/
 ```json
 {
   "id": 3,
+  "notes": "Bench 2",
   "module_type": {
     "id": 2,
     "name": "AQS fixture",
@@ -364,7 +387,7 @@ GET /api/v1/test-modules/{module_id}/
 }
 ```
 
-`iomods` lists only the positions that have a VDD set, in position order. A position that is not in the list has no value in Register. The tester then uses its own default (3.3V in testomatic-io). `vdd` is a number in volts: `3.3` or `5.0`.
+`notes` is the Test Module's notes from Register (an empty string if there are none). `iomods` lists only the positions that have a VDD set, in position order. A position that is not in the list has no value in Register. The tester then uses its own default (3.3V in testomatic-io). `vdd` is a number in volts: `3.3` or `5.0`.
 
 **Response Codes:**
 - `200`: Success
