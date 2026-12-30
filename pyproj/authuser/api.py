@@ -8,13 +8,13 @@ a check. The endpoint itself never leaks whether an email address exists: an unk
 wrong password both come back as the same 401."""
 from django.contrib.auth import authenticate
 
-from api.auth import AuthByUserOrOvenApiKey
+from api.auth import AuthByUserOrDeviceApiKey
 from api.routes import router
 from device.schemas import Message
 from .schemas import OperatorProfileSchema, VerifyOperatorSchema
 
 
-@router.post('auth/verify/', auth=AuthByUserOrOvenApiKey(),
+@router.post('auth/verify/', auth=AuthByUserOrDeviceApiKey(),
              response={200: OperatorProfileSchema, 401: Message, 403: Message})
 def verify_operator(request, data: VerifyOperatorSchema):
     user = authenticate(request, username=data.email, password=data.password)

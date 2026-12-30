@@ -8,6 +8,9 @@ from reflow.models import Oven
 from testing.models import Tester
 
 
+API_KEY_ALLOWED_DEVICE_MODELS = [Tester, Oven]
+
+
 def _parse_allowed_networks(value):
     """Normalise API_ALLOW_IPV4_SUBNET into a list of ip_network objects.
 
@@ -86,7 +89,9 @@ class AuthByApiKey(APIKeyHeader):
 
 class AuthByUserOrDeviceApiKey(AuthByApiKey):
     """Like AuthByApiKey, but if the key is not a User's, also looks for a `device_model` row
-    that has it. Use a subclass.
+    that may have the key against all the device models in the list of allowed device models
+    specified in API_KEY_ALLOWED_DEVICE_MODELS. This may be subclassed and a specific
+    `device_model` defined on the class, which will only use API keys defined by that device.
 
     Never the router's default auth: most endpoints assume request.auth is a User with
     `.is_staff`, which a device doesn't have. Apply a subclass per route, only to endpoints
@@ -100,7 +105,12 @@ class AuthByUserOrDeviceApiKey(AuthByApiKey):
             return user
         if not key or not self.is_allowed_ip(request):
             return None
-        return self.device_model.objects.filter(api_key=key).first()
+
+        if self.device_model:
+            return self.device_model.objects.filter(api_key=key).first()
+        else:
+            for device_model in API_KEY_ALLOWED_DEVICE_MODELS:
+                return self.device_model.objects.filter(api_key=key).first()
 
 
 class AuthByUserOrTesterApiKey(AuthByUserOrDeviceApiKey):

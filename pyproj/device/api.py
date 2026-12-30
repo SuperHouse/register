@@ -11,7 +11,7 @@ from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from ninja import File, Form, UploadedFile
 
-from api.auth import AuthByUserOrTesterApiKey, session_or_api_key_auth
+from api.auth import AuthByUserOrDeviceApiKey, session_or_api_key_auth
 from api.routes import router
 from authuser.models import User
 from crm.models import Org
@@ -139,7 +139,7 @@ def get_existing_device(request, device_pk: str):
     return ret
 
 
-@router.post('device/{device_pk}/program/', auth=AuthByUserOrTesterApiKey(), response={200: Message, 403: Message})
+@router.post('device/{device_pk}/program/', auth=AuthByUserOrDeviceApiKey(), response={200: Message, 403: Message})
 def post_device_program(request, device_pk: str, data: DeviceProgramSchema):
     device = get_object_or_404(Device, pk=device_pk)
     # Tester-authenticated requests are unscoped for now - Tester has no Org/client
