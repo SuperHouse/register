@@ -8,6 +8,9 @@ from reflow.models import Oven
 from testing.models import Tester
 
 
+API_KEY_ALLOWED_DEVICE_MODELS = [Tester, Oven]
+
+
 def _parse_allowed_networks(value):
     """Normalise API_ALLOW_IPV4_SUBNET into a list of ip_network objects.
 
@@ -92,7 +95,6 @@ class AuthByUserOrDeviceApiKey(AuthByApiKey):
     `.is_staff`, which a device doesn't have. Apply a subclass per route, only to endpoints
     meant for that kind of device.
     """
-    device_model = None
 
     def authenticate(self, request, key):
         user = super().authenticate(request, key)
@@ -100,15 +102,8 @@ class AuthByUserOrDeviceApiKey(AuthByApiKey):
             return user
         if not key or not self.is_allowed_ip(request):
             return None
-        return self.device_model.objects.filter(api_key=key).first()
 
-
-class AuthByUserOrTesterApiKey(AuthByUserOrDeviceApiKey):
-    """Also accepts a Tester (a physical Testomatic chassis), for uploading its own results."""
-    device_model = Tester
-
-
-class AuthByUserOrOvenApiKey(AuthByUserOrDeviceApiKey):
-    """Also accepts an Oven (a reflow oven running OpenTorch): its sync endpoints in
-    reflow/api.py, and auth/verify/ for its operators' logins."""
-    device_model = Oven
+        for device_model in API_KEY_ALLOWED_DEVICE_MODELS:
+            auth_object =  self.device_model.objects.filter(api_key=key).first()
+            if auth_object:
+                return auth_object
