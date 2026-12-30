@@ -78,7 +78,7 @@ GET /api/v1/designs/?client_pk=1
 
 ### Test Suites
 
-Staff-only — a non-staff key gets `403` from both endpoints. Both also only ever expose **finalised (`SAVED`)** Test Suite Packages — a `DRAFT` is never listed and can't be downloaded, even by a staff key, since a draft can still change mid-edit.
+Accepts a staff key or a Tester key. A non-staff user key gets `403` from both endpoints. Both also only ever expose **finalised (`SAVED`)** Test Suite Packages — a `DRAFT` is never listed and can't be downloaded, even by a staff key, since a draft can still change mid-edit.
 
 #### List Test Suite Packages
 
@@ -151,14 +151,14 @@ POST /api/v1/auth/verify/
 ```
 
 Checks an operator's Register email and password, for a device that has its own login screen. Accepts
-a user's key or a reflow oven's key.
+a user's key, a Tester key or a reflow oven's key.
 
 ```json
 {"email": "operator@example.com", "password": "the-operators-password"}
 ```
 
 **Response:** `id`, `email`, `full_name`, `avatar_type` and `is_staff` of the operator. `401` means
-that the email or password is wrong. `403` means that the operator is not a staff user.
+that the email or password is wrong, or that the API key is not valid. `403` means that the operator is not a staff user.
 
 ### Reflow Ovens
 
@@ -384,7 +384,7 @@ X-API-Key: your-key
 {"sw_version": "2.1.0"}
 ```
 
-Records a `SW_VERSION` DeviceEvent against the board.
+Records a `SW_VERSION` DeviceEvent against the board. Also accepts a Tester key.
 
 ---
 

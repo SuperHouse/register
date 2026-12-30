@@ -11,7 +11,7 @@ from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from ninja import File, Form, UploadedFile
 
-from api.auth import AuthByUserOrDeviceApiKey, session_or_api_key_auth
+from api.auth import AuthByUserOrTesterApiKey, session_or_api_key_auth
 from api.routes import router
 from authuser.models import User
 from crm.models import Org
@@ -54,10 +54,12 @@ def endpoint_test_withauth(request):
     return {'message': 'Success.'}
 
 
-@router.get('designs/', response=list[DesignSchema])
+@router.get('designs/', auth=AuthByUserOrTesterApiKey(), response=list[DesignSchema])
 def get_designs(request, client_pk: int = None):
+    """List Designs. A User sees those of their own orgs, or all of them if staff. A Tester sees
+    all of them: it has no org, and may test any client's boards (register#175)."""
     ret = Design.objects.order_by("sku", "-hw_version").all()
-    if not request.auth.is_staff:
+    if not isinstance(request.auth, Tester) and not request.auth.is_staff:
         ret = ret.filter(client__in=Org.objects.filter(users=request.auth))
     if client_pk:
         ret = ret.filter(client__pk=client_pk)
@@ -65,13 +67,16 @@ def get_designs(request, client_pk: int = None):
     return ret
 
 
-@router.get('design-assets/', response=list[DesignAssetSchema])
+@router.get('design-assets/', auth=AuthByUserOrTesterApiKey(), response=list[DesignAssetSchema])
 def list_design_assets(request, design_id: int = None, asset_type: str = None):
     """List DesignAssets (issue #117) - e.g. a Design's PCB_TOP/PCB_BOTTOM images, for a
     Testomatic device to show operators. Access follows the same org-scoping as get_designs
-    above, plus assets marked internal (not for clients) are hidden from non-staff keys."""
+    above, plus assets marked internal (not for clients) are hidden from every key
+    except a staff User's, so also from a Tester's (register#175)."""
     ret = DesignAsset.objects.select_related('design__client').order_by('asset_type', 'name')
-    if not request.auth.is_staff:
+    if isinstance(request.auth, Tester):
+        ret = ret.filter(internal=False)
+    elif not request.auth.is_staff:
         ret = ret.filter(design__client__in=Org.objects.filter(users=request.auth), internal=False)
     if design_id is not None:
         ret = ret.filter(design_id=design_id)
@@ -81,13 +86,14 @@ def list_design_assets(request, design_id: int = None, asset_type: str = None):
     return ret
 
 
-@router.get('design-assets/{asset_id}/download/', response={403: Message})
+@router.get('design-assets/{asset_id}/download/', auth=AuthByUserOrTesterApiKey(), response={403: Message})
 def download_design_asset(request, asset_id: int):
-    """Download one DesignAsset's file (issue #117)."""
+    """Download one DesignAsset's file (issue #117). Same access rules as list_design_assets."""
     asset = get_object_or_404(DesignAsset, pk=asset_id)
-    if not _user_can_access_design(request.auth, asset.design):
+    is_tester = isinstance(request.auth, Tester)
+    if not is_tester and not _user_can_access_design(request.auth, asset.design):
         return 403, {'message': 'API key does not have access to this design'}
-    if asset.internal and not request.auth.is_staff:
+    if asset.internal and (is_tester or not request.auth.is_staff):
         return 403, {'message': 'This asset is internal and not available to non-staff API keys'}
 
     content_type, _ = mimetypes.guess_type(asset.filename)
@@ -139,7 +145,7 @@ def get_existing_device(request, device_pk: str):
     return ret
 
 
-@router.post('device/{device_pk}/program/', auth=AuthByUserOrDeviceApiKey(), response={200: Message, 403: Message})
+@router.post('device/{device_pk}/program/', auth=AuthByUserOrTesterApiKey(), response={200: Message, 403: Message})
 def post_device_program(request, device_pk: str, data: DeviceProgramSchema):
     device = get_object_or_404(Device, pk=device_pk)
     # Tester-authenticated requests are unscoped for now - Tester has no Org/client

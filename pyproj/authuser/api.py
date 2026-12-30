@@ -2,8 +2,9 @@
 # Copyright (C) 2026 SuperHouse Automation Pty Ltd <info@superhouse.tv>
 """Operator credential verification (issue #4 on testomatic-ui) - lets a Testomatic device check
 an operator's Register email/password without either party needing to run a browser-based OAuth
-flow. Gated by the device's own X-API-Key: a User's key, as on every other endpoint, or a reflow
-Oven's key (register#170) - so only a device that already holds valid Register credentials can even attempt
+flow. Gated by the device's own X-API-Key: a User's key, as on every other endpoint, or the
+key of any kind of device in API_KEY_ALLOWED_DEVICE_MODELS (a Tester or an Oven, register#170 and
+register#175) - so only a device that already holds valid Register credentials can even attempt
 a check. The endpoint itself never leaks whether an email address exists: an unknown email and a
 wrong password both come back as the same 401."""
 from django.contrib.auth import authenticate

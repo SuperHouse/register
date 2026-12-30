@@ -80,12 +80,14 @@ def v1(profile, r350, staff):
 def test_oven_key_is_accepted_only_on_the_oven_routes(oven):
     import conf.urls  # noqa: F401 — registers every app's routes
     from api.app import api
+    from api.auth import AuthByUserOrDeviceApiKey
     accepted = set()
     for prefix, router in api._routers:
         for path, view in router.path_operations.items():
             for operation in view.operations:
                 for auth in operation.auth_callbacks:
-                    if getattr(auth, 'device_model', None) is Oven:
+                    # device_model None: the shared class, which accepts every kind of device.
+                    if isinstance(auth, AuthByUserOrDeviceApiKey) and auth.device_model in (None, Oven):
                         accepted.add((*operation.methods, path))
     assert accepted == {('POST', 'auth/verify/'), ('GET', 'reflow/oven/'), ('GET', 'reflow/settings/'),
                         ('GET', 'reflow/settings/{version_id}/'), ('POST', 'reflow/settings/'),

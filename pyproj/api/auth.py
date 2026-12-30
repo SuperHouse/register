@@ -88,14 +88,13 @@ class AuthByApiKey(APIKeyHeader):
 
 
 class AuthByUserOrDeviceApiKey(AuthByApiKey):
-    """Like AuthByApiKey, but if the key is not a User's, also looks for a `device_model` row
-    that may have the key against all the device models in the list of allowed device models
-    specified in API_KEY_ALLOWED_DEVICE_MODELS. This may be subclassed and a specific
-    `device_model` defined on the class, which will only use API keys defined by that device.
+    """Like AuthByApiKey, but if the key is not a User's, also looks for a device that has it.
+    Used directly, it accepts every kind of device in API_KEY_ALLOWED_DEVICE_MODELS. A subclass
+    that sets `device_model` accepts only that kind.
 
     Never the router's default auth: most endpoints assume request.auth is a User with
-    `.is_staff`, which a device doesn't have. Apply a subclass per route, only to endpoints
-    meant for that kind of device.
+    `.is_staff`, which a device doesn't have. Apply it per route, and use a subclass unless the
+    endpoint is meant for every kind of device.
     """
     device_model = None
 
@@ -106,19 +105,21 @@ class AuthByUserOrDeviceApiKey(AuthByApiKey):
         if not key or not self.is_allowed_ip(request):
             return None
 
-        if self.device_model:
-            return self.device_model.objects.filter(api_key=key).first()
-        else:
-            for device_model in API_KEY_ALLOWED_DEVICE_MODELS:
-                return self.device_model.objects.filter(api_key=key).first()
+        device_models = [self.device_model] if self.device_model else API_KEY_ALLOWED_DEVICE_MODELS
+        for device_model in device_models:
+            device = device_model.objects.filter(api_key=key).first()
+            if device:
+                return device
+        return None
 
 
 class AuthByUserOrTesterApiKey(AuthByUserOrDeviceApiKey):
-    """Also accepts a Tester (a physical Testomatic chassis), for uploading its own results."""
+    """Also accepts a Tester (a physical Testomatic chassis): the endpoints it needs to sync
+    Designs, Design Assets, Test Suite Packages and Test Modules, and to record programming."""
     device_model = Tester
 
 
 class AuthByUserOrOvenApiKey(AuthByUserOrDeviceApiKey):
     """Also accepts an Oven (a reflow oven running OpenTorch): its sync endpoints in
-    reflow/api.py, and auth/verify/ for its operators' logins."""
+    reflow/api.py."""
     device_model = Oven

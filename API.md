@@ -97,7 +97,7 @@ POST /api/v1/auth/verify/
 **Description:** Checks an email/password pair against Register's own user accounts, for a client (e.g. a Testomatic device) that wants to let someone log in with their Register credentials without implementing a browser-based login flow itself. Refuses (`403`) a valid email/password pair belonging to a non-staff user — this endpoint is for verifying an operator, not a general-purpose login check. Does not distinguish an unknown email from a wrong password in its response, to avoid confirming which email addresses have accounts.
 
 **Headers:**
-- `X-API-Key`: Your API key (required) — this is the calling device's own key, not the operator's. It does not need to belong to a staff user itself. An `Oven` key is also accepted.
+- `X-API-Key`: Your API key (required) — this is the calling device's own key, not the operator's. It does not need to belong to a staff user itself. A `Tester` key and an `Oven` key are also accepted.
 
 **Body:**
 ```json
@@ -120,7 +120,7 @@ POST /api/v1/auth/verify/
 
 **Response Codes:**
 - `200`: Success
-- `401`: Invalid email or password
+- `401`: Invalid email or password, or the `X-API-Key` is not valid
 - `403`: Credentials are valid, but the user is not staff
 
 **Example:**
@@ -163,10 +163,10 @@ GET /api/v1/clients/
 GET /api/v1/designs/?client_pk={client_id}
 ```
 
-**Description:** Retrieve a list of designs. Staff API keys see designs for every client; non-staff keys only see designs belonging to the client(s) the authenticated user belongs to. Optionally filter further by client ID — passing a `client_pk` your key doesn't have access to returns an empty list rather than an error.
+**Description:** Retrieve a list of designs. Staff API keys see designs for every client; non-staff keys only see designs belonging to the client(s) the authenticated user belongs to. A `Tester` key sees designs for every client. Optionally filter further by client ID — passing a `client_pk` your key doesn't have access to returns an empty list rather than an error.
 
 **Headers:**
-- `X-API-Key`: Your API key (required)
+- `X-API-Key`: Your API key, or a `Tester` key (required)
 
 **Query Parameters:**
 - `client_pk` (optional): Filter designs by client primary key
@@ -199,7 +199,7 @@ curl -H "X-API-Key: your-key" https://example.com/api/v1/designs/?client_pk=1
 
 ### Design Asset Endpoints
 
-Design Asset endpoints (issue #117) expose files attached to a Design — e.g. the `PCB_TOP`/`PCB_BOTTOM` renders shown as a thumbnail elsewhere in this app — so a Testomatic device can fetch and display them to operators. Access follows the same org-scoping as the Design list endpoint above (a staff key sees every asset; a non-staff key only sees assets on designs belonging to its own org(s)), plus assets marked `internal` ("do not show this asset to clients") are hidden from non-staff keys entirely, on both endpoints.
+Design Asset endpoints (issue #117) expose files attached to a Design — e.g. the `PCB_TOP`/`PCB_BOTTOM` renders shown as a thumbnail elsewhere in this app — so a Testomatic device can fetch and display them to operators. Access follows the same org-scoping as the Design list endpoint above (a staff key sees every asset; a non-staff key only sees assets on designs belonging to its own org(s)), plus assets marked `internal` ("do not show this asset to clients") are hidden from non-staff keys entirely, on both endpoints. A `Tester` key sees the assets of every client, except those marked `internal`.
 
 #### List Design Assets
 ```http
@@ -209,7 +209,7 @@ GET /api/v1/design-assets/?design_id={design_id}&asset_type={asset_type}
 **Description:** Retrieve a list of Design Assets, optionally filtered to one design and/or one asset type. Each entry's `id` is the asset's own primary key, usable with the download endpoint below.
 
 **Headers:**
-- `X-API-Key`: Your API key (required)
+- `X-API-Key`: Your API key, or a `Tester` key (required)
 
 **Query Parameters:**
 - `design_id` (optional): Only return assets belonging to this design
@@ -248,7 +248,7 @@ GET /api/v1/design-assets/{asset_id}/download/
 **Description:** Download one specific Design Asset's file. `asset_id` is the asset's own primary key, as returned by the list endpoint above.
 
 **Headers:**
-- `X-API-Key`: Your API key (required)
+- `X-API-Key`: Your API key, or a `Tester` key (required)
 
 **Path Parameters:**
 - `asset_id`: Design Asset primary key
@@ -267,7 +267,7 @@ curl -H "X-API-Key: your-key" -o pcb-top.png https://example.com/api/v1/design-a
 
 ### Test Suite Endpoints
 
-Test Suite Package endpoints are staff-only (issue #116) — a non-staff key gets a `403` from both. Both endpoints also only ever expose **finalised (`SAVED`)** Test Suite Packages — a Testomatic tester must never see or fetch one that's still a `DRAFT`, since a draft can still change mid-edit. A draft is invisible to the list endpoint and its `suite_id` returns `403` from the download endpoint even for a staff key, until it's finalised.
+Test Suite Package endpoints accept a staff API key or a `Tester` key (issue #116, register#175) — a non-staff user key gets a `403` from both. Both endpoints also only ever expose **finalised (`SAVED`)** Test Suite Packages — a Testomatic tester must never see or fetch one that's still a `DRAFT`, since a draft can still change mid-edit. A draft is invisible to the list endpoint and its `suite_id` returns `403` from the download endpoint even for a staff key, until it's finalised.
 
 #### List Test Suite Packages
 ```http
@@ -277,7 +277,7 @@ GET /api/v1/test-suites/?design_id={design_id}
 **Description:** Retrieve a list of Test Suite Packages — every finalised (`SAVED`) version of every design's Test Suite, or just those for one design when `design_id` is given. `DRAFT` versions are never included. Each entry's `id` is the Test Suite Package's own primary key, usable with the download endpoint below.
 
 **Headers:**
-- `X-API-Key`: Your API key (required, staff only)
+- `X-API-Key`: A staff API key or a `Tester` key (required)
 
 **Query Parameters:**
 - `design_id` (optional): Only return Test Suite Packages belonging to this design
@@ -316,7 +316,7 @@ GET /api/v1/test-suites/{suite_id}/download/
 **Description:** Download one specific Test Suite Package as a ZIP archive — the same file produced by the "Download" link on the Design detail page's Test Suite tab. `suite_id` is the Test Suite Package's own primary key, as returned by the list endpoint above. Refuses (`403`) a Test Suite Package that's still a `DRAFT`, regardless of staff status — only a finalised (`SAVED`) version can be downloaded through this endpoint.
 
 **Headers:**
-- `X-API-Key`: Your API key (required, staff only)
+- `X-API-Key`: A staff API key or a `Tester` key (required)
 
 **Path Parameters:**
 - `suite_id`: Test Suite Package primary key
@@ -763,10 +763,10 @@ curl -H "X-API-Key: your-key" https://example.com/api/v1/device/12345/
 POST /api/v1/device/{device_pk}/program/
 ```
 
-**Description:** Record a software version programming event for a device. The device must belong to a client your API key has access to.
+**Description:** Record a software version programming event for a device. The device must belong to a client your API key has access to. A `Tester` key can program any device.
 
 **Headers:**
-- `X-API-Key`: Your API key (required)
+- `X-API-Key`: Your API key, or a `Tester` key (required)
 - `Content-Type`: `application/json`
 
 **Path Parameters:**

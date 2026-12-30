@@ -12,7 +12,7 @@ from device.tests.test_clients_only_see_own_data import (
 )
 
 from testing.api import router
-from testing.models import TestSuite
+from testing.models import Tester, TestSuite
 
 
 @pytest.fixture
@@ -66,6 +66,21 @@ def test_list_test_suites_filtered_by_design(staff_api_key, two_suites, create_u
     ids = {entry['id'] for entry in response.json()}
     assert ids == {two_suites['v1'].pk}
     assert other_saved.pk not in ids
+
+
+def test_tester_key_lists_and_downloads_saved_suites_only(two_suites):
+    tester = Tester.objects.create(name='Testomatic Bench 1')
+    tester.regenerate_api_key()
+    api_client = TestClientWithAuth(router, tester.api_key)
+
+    response = api_client.get('list_test_suites')
+    assert response.status_code == 200
+    assert {entry['id'] for entry in response.json()} == {two_suites['v1'].pk}
+
+    response = api_client.get('download_test_suite', kwargs={'suite_id': two_suites['v1'].pk})
+    assert response.status_code == 200
+    response = api_client.get('download_test_suite', kwargs={'suite_id': two_suites['v2'].pk})
+    assert response.status_code == 403
 
 
 def test_download_test_suite_requires_staff(create_users_and_user_data, two_suites):

@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # Copyright (C) 2026 SuperHouse Automation Pty Ltd <info@superhouse.tv>
-"""Test Suite Package API endpoints (issue #116), staff-only. A TestSuite's own pk is already a
+"""Test Suite Package API endpoints (issue #116), for staff User keys and Tester keys
+(register#175). A TestSuite's own pk is already a
 definitive identifier for one specific version of a design's Test Suite - see TestSuite in
 models.py - it just wasn't exposed anywhere outside the admin until now. These two endpoints
 expose it: one to list available Test Suite Packages (optionally scoped to a design), and one to
@@ -23,9 +24,16 @@ from .views import build_test_suite_package_response
 from device.schemas import Message
 
 
-@router.get('test-suites/', response={200: list[TestSuiteSchema], 403: Message})
+def _is_staff_or_tester(auth):
+    """A staff user's key or a Tester's own key. A Tester key is not scoped: a Tester has no org,
+    may test any client's boards, and may be fitted with any Test Module."""
+    return isinstance(auth, Tester) or auth.is_staff
+
+
+@router.get('test-suites/', auth=AuthByUserOrTesterApiKey(),
+            response={200: list[TestSuiteSchema], 403: Message})
 def list_test_suites(request, design_id: int = None):
-    if not request.auth.is_staff:
+    if not _is_staff_or_tester(request.auth):
         return 403, {'message': 'API key does not have access to Test Suite Packages'}
 
     suites = TestSuite.objects.exclude(status=TestSuite.DRAFT)
@@ -35,9 +43,9 @@ def list_test_suites(request, design_id: int = None):
     return suites
 
 
-@router.get('test-suites/{suite_id}/download/', response={403: Message})
+@router.get('test-suites/{suite_id}/download/', auth=AuthByUserOrTesterApiKey(), response={403: Message})
 def download_test_suite(request, suite_id: int):
-    if not request.auth.is_staff:
+    if not _is_staff_or_tester(request.auth):
         return 403, {'message': 'API key does not have access to Test Suite Packages'}
 
     suite = get_object_or_404(TestSuite, pk=suite_id)
@@ -68,12 +76,6 @@ def _test_module_payload(module):
     }
 
 
-def _can_read_test_modules(auth):
-    """A staff user's key or a Tester's own key. A Tester key is not scoped: Test Modules have
-    no org, and any tester may be fitted with any module."""
-    return isinstance(auth, Tester) or auth.is_staff
-
-
 _TEST_MODULE_FORBIDDEN = {'message': 'API key does not have access to Test Modules'}
 
 
@@ -82,7 +84,7 @@ _TEST_MODULE_FORBIDDEN = {'message': 'API key does not have access to Test Modul
 def list_test_modules(request):
     """Every physical Test Module, with the IOMOD VDD values of its type (testomatic-ui#22). A
     tester shows this list so that the operator can select the fitted Test Module."""
-    if not _can_read_test_modules(request.auth):
+    if not _is_staff_or_tester(request.auth):
         return 403, _TEST_MODULE_FORBIDDEN
 
     modules = TestModule.objects.select_related('module_type').prefetch_related('module_type__iomods').order_by('pk')
@@ -94,7 +96,7 @@ def list_test_modules(request):
 def get_test_module(request, module_id: int):
     """One physical Test Module and the IOMOD VDD values of its type (register#174), so a tester
     can set each IOMOD's VDD before a run (testomatic-runner#5)."""
-    if not _can_read_test_modules(request.auth):
+    if not _is_staff_or_tester(request.auth):
         return 403, _TEST_MODULE_FORBIDDEN
 
     module = get_object_or_404(TestModule.objects.select_related('module_type'), pk=module_id)
