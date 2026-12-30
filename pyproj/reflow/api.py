@@ -17,7 +17,7 @@ from django.db.models import Max, OuterRef, Subquery
 from django.shortcuts import get_object_or_404
 from ninja import File, UploadedFile
 
-from api.auth import AuthByUserOrDeviceApiKey
+from api.auth import AuthByUserOrOvenApiKey
 from api.routes import router
 from device.schemas import Message
 from .models import (
@@ -66,7 +66,7 @@ def _visible_versions(request):
     return versions
 
 
-@router.get('reflow/oven/', auth=AuthByUserOrDeviceApiKey(),
+@router.get('reflow/oven/', auth=AuthByUserOrOvenApiKey(),
             response={200: OvenSchema, 400: Message, 403: Message})
 def get_reflow_oven(request, oven_id: int = None):
     """The calling oven. A staff user's key is not an oven's, so it has to give `oven_id`."""
@@ -75,7 +75,7 @@ def get_reflow_oven(request, oven_id: int = None):
     return _calling_oven(request, oven_id) or (400, NO_OVEN)
 
 
-@router.get('reflow/settings/', auth=AuthByUserOrDeviceApiKey(),
+@router.get('reflow/settings/', auth=AuthByUserOrOvenApiKey(),
             response={200: list[SettingsVersionSchema], 403: Message})
 def list_reflow_settings(request, oven_type_id: int = None):
     """The latest SAVED version of each named set. `oven_type_id` narrows the list for a staff
@@ -90,7 +90,7 @@ def list_reflow_settings(request, oven_type_id: int = None):
     return versions.order_by('settings__profile__name', 'settings__name', 'pk')
 
 
-@router.get('reflow/settings/{version_id}/', auth=AuthByUserOrDeviceApiKey(),
+@router.get('reflow/settings/{version_id}/', auth=AuthByUserOrOvenApiKey(),
             response={200: SettingsVersionSchema, 403: Message})
 def get_reflow_settings(request, version_id: int):
     """One SAVED version, also if it is not the latest."""
@@ -164,7 +164,7 @@ def _save_settings(oven, data):
     return version, True
 
 
-@router.post('reflow/settings/', auth=AuthByUserOrDeviceApiKey(), response={
+@router.post('reflow/settings/', auth=AuthByUserOrOvenApiKey(), response={
     200: SettingsVersionSchema, 201: SettingsVersionSchema, 400: Message, 403: Message, 409: Message})
 def add_reflow_settings(request, data: SettingsUploadSchema, oven_id: int = None):
     """A settings version saved on the oven. It is SAVED at once. Nothing is merged or
@@ -234,7 +234,7 @@ def _build_pass(data, order):
     return probe_pass
 
 
-@router.post('reflow/sessions/', auth=AuthByUserOrDeviceApiKey(), response={
+@router.post('reflow/sessions/', auth=AuthByUserOrOvenApiKey(), response={
     200: SessionSchema, 201: SessionSchema, 400: Message, 403: Message})
 def add_reflow_session(request, data: SessionUploadSchema, log_file: File[UploadedFile], oven_id: int = None):
     """A session that has ended, with its CSV log and the probe passes saved so far. The request is
@@ -269,7 +269,7 @@ def add_reflow_session(request, data: SessionUploadSchema, log_file: File[Upload
     return 201, session
 
 
-@router.post('reflow/sessions/{session_uuid}/passes/', auth=AuthByUserOrDeviceApiKey(), response={
+@router.post('reflow/sessions/{session_uuid}/passes/', auth=AuthByUserOrOvenApiKey(), response={
     200: PassSchema, 201: PassSchema, 400: Message, 403: Message})
 def add_reflow_pass(request, session_uuid: UUID, data: PassUploadSchema, oven_id: int = None):
     """A probe pass that the operator saved after its session was uploaded. A pass with the same

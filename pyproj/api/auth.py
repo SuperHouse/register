@@ -89,12 +89,15 @@ class AuthByApiKey(APIKeyHeader):
 
 class AuthByUserOrDeviceApiKey(AuthByApiKey):
     """Like AuthByApiKey, but if the key is not a User's, also looks for a `device_model` row
-    that has it. Use a subclass.
+    that may have the key against all the device models in the list of allowed device models
+    specified in API_KEY_ALLOWED_DEVICE_MODELS. This may be subclassed and a specific
+    `device_model` defined on the class, which will only use API keys defined by that device.
 
     Never the router's default auth: most endpoints assume request.auth is a User with
     `.is_staff`, which a device doesn't have. Apply a subclass per route, only to endpoints
     meant for that kind of device.
     """
+    device_model = None
 
     def authenticate(self, request, key):
         user = super().authenticate(request, key)
@@ -103,7 +106,19 @@ class AuthByUserOrDeviceApiKey(AuthByApiKey):
         if not key or not self.is_allowed_ip(request):
             return None
 
-        for device_model in API_KEY_ALLOWED_DEVICE_MODELS:
-            auth_object =  self.device_model.objects.filter(api_key=key).first()
-            if auth_object:
-                return auth_object
+        if self.device_model:
+            return self.device_model.objects.filter(api_key=key).first()
+        else:
+            for device_model in API_KEY_ALLOWED_DEVICE_MODELS:
+                return self.device_model.objects.filter(api_key=key).first()
+
+
+class AuthByUserOrTesterApiKey(AuthByUserOrDeviceApiKey):
+    """Also accepts a Tester (a physical Testomatic chassis), for uploading its own results."""
+    device_model = Tester
+
+
+class AuthByUserOrOvenApiKey(AuthByUserOrDeviceApiKey):
+    """Also accepts an Oven (a reflow oven running OpenTorch): its sync endpoints in
+    reflow/api.py, and auth/verify/ for its operators' logins."""
+    device_model = Oven

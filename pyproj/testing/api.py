@@ -15,7 +15,7 @@ by excluding/refusing DRAFT suites; the UI's own Design detail page is unaffecte
 and downloads the draft being edited, same as before - this restriction is API-only."""
 from django.shortcuts import get_object_or_404
 
-from api.auth import AuthByUserOrDeviceApiKey
+from api.auth import AuthByUserOrTesterApiKey
 from api.routes import router
 from .models import Tester, TestModule, TestSuite
 from .schemas import TestModuleSchema, TestSuiteSchema
@@ -77,7 +77,7 @@ def _can_read_test_modules(auth):
 _TEST_MODULE_FORBIDDEN = {'message': 'API key does not have access to Test Modules'}
 
 
-@router.get('test-modules/', auth=AuthByUserOrDeviceApiKey(),
+@router.get('test-modules/', auth=AuthByUserOrTesterApiKey(),
             response={200: list[TestModuleSchema], 403: Message})
 def list_test_modules(request):
     """Every physical Test Module, with the IOMOD VDD values of its type (testomatic-ui#22). A
@@ -89,7 +89,7 @@ def list_test_modules(request):
     return [_test_module_payload(module) for module in modules]
 
 
-@router.get('test-modules/{module_id}/', auth=AuthByUserOrDeviceApiKey(),
+@router.get('test-modules/{module_id}/', auth=AuthByUserOrTesterApiKey(),
             response={200: TestModuleSchema, 403: Message})
 def get_test_module(request, module_id: int):
     """One physical Test Module and the IOMOD VDD values of its type (register#174), so a tester
