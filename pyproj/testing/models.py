@@ -460,22 +460,36 @@ class TestModuleTypeIOMOD(models.Model):
     that type. A tester needs it: at the 2x ADC range the VDD limits the voltage the module can
     measure (testomatic-io#9), and the driver cannot read it.
 
+    It also holds the type of IOMOD that the position needs (iomod_type). The API sends it to
+    testers, which show it to the operator. A tester still selects the driver from the chip that
+    it finds.
+
     A child model rather than a JSON field on TestModuleType, so that a position can later hold
-    more, e.g. the chip type or named sensed inputs with their dividers (register#173).
+    more, e.g. named sensed inputs with their dividers (register#173).
 
     "Not set" (vdd null) is kept separate from 3.3V: a tester uses 3.3V for a position that is
     not set, because that is safe, but the edit page shows which positions nobody has checked. A
-    row exists only for a position with a value; clearing the value deletes the row."""
+    row exists only for a position with a type or a VDD; clearing both deletes the row."""
     __test__ = False  # not a test class, despite the Test* name matching pytest's pattern
 
     VDD_3V3 = Decimal('3.3')
     VDD_5V = Decimal('5.0')
     VDD_CHOICES = [(VDD_3V3, '3.3 V'), (VDD_5V, '5 V')]
 
+    # The IOMOD designs in github.com/SuperHouse/IOMOD. testomatic-io has drivers for the
+    # AD5593R and the MCP23008 only.
+    IOMOD_TYPE_CHOICES = [
+        ('AD5593R', 'AD5593R'),
+        ('MCP23008', 'MCP23008'),
+        ('MCP23S08', 'MCP23S08'),
+        ('SERIAL_WOMBAT_8B', 'Serial Wombat 8B'),
+    ]
+
     module_type = models.ForeignKey(TestModuleType, on_delete=models.CASCADE, related_name='iomods')
     # The same choices as a Test Step's IOMOD, so one change to TestStep.IOMOD_CHOICES (A-G for
     # the current chassis) updates both.
     position = models.CharField(max_length=1, choices=TestStep.IOMOD_CHOICES)
+    iomod_type = models.CharField(max_length=20, choices=IOMOD_TYPE_CHOICES, blank=True)
     vdd = models.DecimalField(max_digits=2, decimal_places=1, choices=VDD_CHOICES, null=True, blank=True)
 
     class Meta:
@@ -485,4 +499,10 @@ class TestModuleTypeIOMOD(models.Model):
         ]
 
     def __str__(self):
-        return f'{self.module_type} IOMOD {self.position}: {self.get_vdd_display() or "not set"}'
+        return f'{self.module_type} IOMOD {self.summary}'
+
+    @property
+    def summary(self):
+        """For example "B: AD5593R 5 V", with only the values that are set."""
+        values = [self.get_iomod_type_display(), self.get_vdd_display() if self.vdd is not None else '']
+        return f'{self.position}: {" ".join(value for value in values if value) or "not set"}'

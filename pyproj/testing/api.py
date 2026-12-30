@@ -58,7 +58,10 @@ def download_test_suite(request, suite_id: int):
 def _test_module_payload(module):
     """The TestModuleSchema shape for one Test Module (register#174). Only positions with a VDD
     are listed; a missing position is "not set", and the tester uses its driver's safe default
-    (3.3V)."""
+    (3.3V).
+
+    The IOMOD types are a separate list, not a key in `iomods`: a slot can have a type and no
+    VDD, and a tester with older software would store its missing VDD as a real value."""
     module_type = module.module_type
     return {
         'id': module.pk,
@@ -71,6 +74,11 @@ def _test_module_payload(module):
                 {'position': iomod.position, 'vdd': float(iomod.vdd)}
                 for iomod in module_type.iomods.all()
                 if iomod.vdd is not None
+            ],
+            'iomod_types': [
+                {'position': iomod.position, 'type': iomod.iomod_type}
+                for iomod in module_type.iomods.all()
+                if iomod.iomod_type
             ],
         },
     }

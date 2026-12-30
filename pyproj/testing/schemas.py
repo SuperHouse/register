@@ -20,11 +20,18 @@ class TestModuleTypeIOMODSchema(Schema):
     vdd: float
 
 
+class TestModuleTypeIOMODTypeSchema(Schema):
+    """The type of IOMOD that one slot needs. A slot with no type set is left out."""
+    position: str
+    type: str
+
+
 class TestModuleTypeSchema(Schema):
     id: int
     name: str
     version: str
     iomods: list[TestModuleTypeIOMODSchema]
+    iomod_types: list[TestModuleTypeIOMODTypeSchema]
 
 
 class TestModuleSchema(Schema):

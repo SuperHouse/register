@@ -194,22 +194,22 @@ def test_module_type_edit(request, module_type_id):
 @staff_member_required
 @require_POST
 def test_module_type_iomod_save(request, module_type_id):
-    """Saves the VDD of each IOMOD position (register#174). A position set to "Not set" has
-    its row deleted, since VDD is the only thing a TestModuleTypeIOMOD holds so far."""
+    """Saves the IOMOD type and VDD of each IOMOD slot (register#174). A slot with neither set
+    has its row deleted."""
     module_type = get_object_or_404(TestModuleType, pk=module_type_id)
     form = TestModuleTypeIOMODForm(request.POST, module_type=module_type)
 
     if form.is_valid():
-        for position, vdd in form.cleaned_vdd().items():
-            if vdd is None:
+        for position, values in form.cleaned_slots().items():
+            if not values['iomod_type'] and values['vdd'] is None:
                 module_type.iomods.filter(position=position).delete()
             else:
                 TestModuleTypeIOMOD.objects.update_or_create(
-                    module_type=module_type, position=position, defaults={'vdd': vdd},
+                    module_type=module_type, position=position, defaults=values,
                 )
-        messages.success(request, 'IOMOD VDD values updated.')
+        messages.success(request, 'IOMOD configuration updated.')
     else:
-        messages.warning(request, 'Some IOMOD VDD values were not valid. Nothing was changed.')
+        messages.warning(request, 'Some IOMOD values were not valid. Nothing was changed.')
 
     return redirect('testing:test_module_type_edit', module_type_id=module_type.pk)
 

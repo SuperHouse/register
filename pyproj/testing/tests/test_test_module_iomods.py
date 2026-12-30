@@ -1,4 +1,4 @@
-"""IOMOD VDD on Test Module Types (register#174): the model, the edit page, and the
+"""IOMOD type and VDD on Test Module Types (register#174): the model, the edit page, and the
 test-modules/{id}/ API endpoint that a tester reads before a run."""
 from decimal import Decimal
 
@@ -37,9 +37,10 @@ def _vdd(module_type):
     return {iomod.position: iomod.vdd for iomod in module_type.iomods.all()}
 
 
-def _post_vdd(client, module_type, values):
-    """POST the IOMOD form with every position, 'Not set' for any not in `values`."""
+def _post_vdd(client, module_type, values, types=None):
+    """POST the IOMOD form with every position, 'Not set' for any not in `values` / `types`."""
     data = {f'vdd_{position}': values.get(position, '') for position, _label in TestStep.IOMOD_CHOICES}
+    data |= {f'type_{position}': (types or {}).get(position, '') for position, _label in TestStep.IOMOD_CHOICES}
     return client.post(reverse('testing:test_module_type_iomod_save', args=[module_type.pk]), data)
 
 
@@ -80,8 +81,8 @@ def test_edit_page_shows_every_position_not_set_at_first(client, staff_user, mod
 
     assert response.status_code == 200
     form = response.context['iomod_form']
-    assert [position for position, _field in form.position_fields()] == [p for p, _l in TestStep.IOMOD_CHOICES]
-    assert all(field.value() == '' for _position, field in form.position_fields())
+    assert [position for position, _type, _vdd in form.slots()] == [p for p, _l in TestStep.IOMOD_CHOICES]
+    assert all(type_.value() == '' and vdd.value() == '' for _position, type_, vdd in form.slots())
 
 
 @pytest.mark.django_db
@@ -96,14 +97,16 @@ def test_save_sets_vdd_values(client, staff_user, module_type):
 
 @pytest.mark.django_db
 def test_edit_page_shows_saved_values(client, staff_user, module_type):
-    TestModuleTypeIOMOD.objects.create(module_type=module_type, position='B', vdd=Decimal('5.0'))
+    TestModuleTypeIOMOD.objects.create(
+        module_type=module_type, position='B', iomod_type='AD5593R', vdd=Decimal('5.0'))
     client.force_login(staff_user)
 
     response = client.get(reverse('testing:test_module_type_edit', args=[module_type.pk]))
 
-    fields = dict(response.context['iomod_form'].position_fields())
-    assert fields['B'].value() == '5.0'
-    assert fields['A'].value() == ''
+    slots = {position: (type_.value(), vdd.value())
+             for position, type_, vdd in response.context['iomod_form'].slots()}
+    assert slots['B'] == ('AD5593R', '5.0')
+    assert slots['A'] == ('', '')
 
 
 @pytest.mark.django_db
@@ -124,6 +127,28 @@ def test_not_set_deletes_the_row(client, staff_user, module_type):
     _post_vdd(client, module_type, {})
 
     assert _vdd(module_type) == {}
+
+
+@pytest.mark.django_db
+def test_save_sets_type_and_vdd_independently(client, staff_user, module_type):
+    client.force_login(staff_user)
+
+    _post_vdd(client, module_type, {'B': '5.0', 'C': '3.3'}, types={'A': 'MCP23008', 'B': 'AD5593R'})
+
+    assert {i.position: (i.iomod_type, i.vdd) for i in module_type.iomods.all()} == {
+        'A': ('MCP23008', None),
+        'B': ('AD5593R', Decimal('5.0')),
+        'C': ('', Decimal('3.3')),
+    }
+
+
+@pytest.mark.django_db
+def test_an_unknown_type_changes_nothing(client, staff_user, module_type):
+    client.force_login(staff_user)
+
+    _post_vdd(client, module_type, {'B': '5.0'}, types={'A': 'NOPE'})
+
+    assert not module_type.iomods.exists()
 
 
 @pytest.mark.django_db
@@ -166,6 +191,18 @@ def test_list_page_shows_positions_with_a_vdd(client, staff_user, module_type):
     assert 'B: 5 V, F: 3.3 V' in response.content.decode()
 
 
+@pytest.mark.django_db
+def test_list_page_shows_types(client, staff_user, module_type):
+    TestModuleTypeIOMOD.objects.create(
+        module_type=module_type, position='B', iomod_type='AD5593R', vdd=Decimal('5.0'))
+    TestModuleTypeIOMOD.objects.create(module_type=module_type, position='F', iomod_type='SERIAL_WOMBAT_8B')
+    client.force_login(staff_user)
+
+    response = client.get(reverse('testing:test_module_type_list'))
+
+    assert 'B: AD5593R 5 V, F: Serial Wombat 8B' in response.content.decode()
+
+
 # ---- API ----
 
 
@@ -179,7 +216,7 @@ def tester_key():
 def test_api_gives_the_module_type_and_set_positions_only(staff_api_key, module_type, module):
     TestModuleTypeIOMOD.objects.create(module_type=module_type, position='F', vdd=Decimal('3.3'))
     TestModuleTypeIOMOD.objects.create(module_type=module_type, position='B', vdd=Decimal('5.0'))
-    TestModuleTypeIOMOD.objects.create(module_type=module_type, position='C', vdd=None)
+    TestModuleTypeIOMOD.objects.create(module_type=module_type, position='C', iomod_type='AD5593R', vdd=None)
 
     response = TestClientWithAuth(router, staff_api_key).get('get_test_module', kwargs={'module_id': module.pk})
 
@@ -195,6 +232,9 @@ def test_api_gives_the_module_type_and_set_positions_only(staff_api_key, module_
                 {'position': 'B', 'vdd': 5.0},
                 {'position': 'F', 'vdd': 3.3},
             ],
+            # C has a type and no VDD: it must not be in iomods, because older testers would
+            # store a null VDD.
+            'iomod_types': [{'position': 'C', 'type': 'AD5593R'}],
         },
     }
 

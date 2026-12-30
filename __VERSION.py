@@ -13,4 +13,4 @@ def _branch_suffix():
         pass
     return ''
 
-VERSION = '2026.12.26.1' + _branch_suffix()
+VERSION = '2026.12.30.1' + _branch_suffix()

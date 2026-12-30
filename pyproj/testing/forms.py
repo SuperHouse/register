@@ -46,39 +46,47 @@ class TestModuleTypeForm(forms.ModelForm):
 
 
 class TestModuleTypeIOMODForm(forms.Form):
-    """The VDD of each IOMOD position on a TestModuleType (register#174): one selection per
-    position in TestStep.IOMOD_CHOICES, each "Not set", 3.3 V or 5 V. See TestModuleTypeIOMOD
-    for why "not set" is different from 3.3 V."""
+    """The IOMOD type and VDD of each IOMOD slot on a TestModuleType (register#174): two
+    selections per position in TestStep.IOMOD_CHOICES, each with a "Not set" choice. See
+    TestModuleTypeIOMOD for why a "not set" VDD is different from 3.3 V."""
     __test__ = False  # not a test class, despite the Test* name matching pytest's pattern
 
     NOT_SET = ''
+    TYPE_CHOICES = [(NOT_SET, 'Not set')] + TestModuleTypeIOMOD.IOMOD_TYPE_CHOICES
     VDD_CHOICES = [(NOT_SET, 'Not set')] + [(str(value), label) for value, label in TestModuleTypeIOMOD.VDD_CHOICES]
 
     def __init__(self, *args, module_type, **kwargs):
         super().__init__(*args, **kwargs)
-        current = {iomod.position: iomod.vdd for iomod in module_type.iomods.all()}
+        current = {iomod.position: iomod for iomod in module_type.iomods.all()}
         for position, _label in TestStep.IOMOD_CHOICES:
-            vdd = current.get(position)
-            self.fields[self.field_name(position)] = forms.ChoiceField(
-                label=position, required=False, choices=self.VDD_CHOICES,
-                initial=str(vdd) if vdd is not None else self.NOT_SET,
-                widget=forms.Select(attrs={'class': 'form-select form-select-sm'}),
+            iomod = current.get(position)
+            self.fields[f'type_{position}'] = forms.ChoiceField(
+                label=f'Slot {position} type', required=False, choices=self.TYPE_CHOICES,
+                initial=iomod.iomod_type if iomod else self.NOT_SET,
+                widget=forms.Select(attrs={'class': 'form-select form-select-sm',
+                                           'aria-label': f'Slot {position} type'}),
+            )
+            self.fields[f'vdd_{position}'] = forms.ChoiceField(
+                label=f'Slot {position} voltage', required=False, choices=self.VDD_CHOICES,
+                initial=str(iomod.vdd) if iomod and iomod.vdd is not None else self.NOT_SET,
+                widget=forms.Select(attrs={'class': 'form-select form-select-sm',
+                                           'aria-label': f'Slot {position} voltage'}),
             )
 
-    @staticmethod
-    def field_name(position):
-        return f'vdd_{position}'
+    def slots(self):
+        """(position, type bound field, VDD bound field) in position order, for the template."""
+        return [(position, self[f'type_{position}'], self[f'vdd_{position}'])
+                for position, _label in TestStep.IOMOD_CHOICES]
 
-    def position_fields(self):
-        """(position, bound field) pairs in position order, for the template."""
-        return [(position, self[self.field_name(position)]) for position, _label in TestStep.IOMOD_CHOICES]
-
-    def cleaned_vdd(self):
-        """{position: Decimal VDD or None} for every position."""
+    def cleaned_slots(self):
+        """{position: {'iomod_type': str, 'vdd': Decimal or None}} for every position."""
         result = {}
         for position, _label in TestStep.IOMOD_CHOICES:
-            value = self.cleaned_data.get(self.field_name(position)) or self.NOT_SET
-            result[position] = Decimal(value) if value != self.NOT_SET else None
+            vdd = self.cleaned_data[f'vdd_{position}']
+            result[position] = {
+                'iomod_type': self.cleaned_data[f'type_{position}'],
+                'vdd': Decimal(vdd) if vdd else None,
+            }
         return result
 
 

@@ -137,10 +137,11 @@ Accepts a staff key or a Tester key. A non-staff user key gets `403`, and a key 
 
 ```json
 {"id": 3, "notes": "Bench 2", "module_type": {"id": 2, "name": "AQS fixture", "version": "2",
- "iomods": [{"position": "B", "vdd": 5.0}, {"position": "F", "vdd": 3.3}]}}
+ "iomods": [{"position": "B", "vdd": 5.0}, {"position": "F", "vdd": 3.3}],
+ "iomod_types": [{"position": "B", "type": "AD5593R"}, {"position": "C", "type": "MCP23008"}]}}
 ```
 
-A position that is not in `iomods` has no VDD set in Register. The tester then uses its own default (3.3V).
+A position that is not in `iomods` has no VDD set in Register. The tester then uses its own default (3.3V). `iomod_types` gives the type of IOMOD that each slot needs, only for the slots that have a type set: `AD5593R`, `MCP23008`, `MCP23S08` or `SERIAL_WOMBAT_8B`.
 
 ---
 

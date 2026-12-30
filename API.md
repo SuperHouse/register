@@ -382,12 +382,18 @@ GET /api/v1/test-modules/{module_id}/
     "iomods": [
       {"position": "B", "vdd": 5.0},
       {"position": "F", "vdd": 3.3}
+    ],
+    "iomod_types": [
+      {"position": "B", "type": "AD5593R"},
+      {"position": "C", "type": "MCP23008"}
     ]
   }
 }
 ```
 
 `notes` is the Test Module's notes from Register (an empty string if there are none). `iomods` lists only the positions that have a VDD set, in position order. A position that is not in the list has no value in Register. The tester then uses its own default (3.3V in testomatic-io). `vdd` is a number in volts: `3.3` or `5.0`.
+
+`iomod_types` lists the type of IOMOD that each slot needs, only for the slots that have a type set, in position order. `type` is `AD5593R`, `MCP23008`, `MCP23S08` or `SERIAL_WOMBAT_8B`. It is a separate list because a slot can have a type and no VDD, or a VDD and no type.
 
 **Response Codes:**
 - `200`: Success
